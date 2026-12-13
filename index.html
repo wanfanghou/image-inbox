@@ -83,6 +83,13 @@ button:disabled{opacity:.45;cursor:default}
 #preview{display:none;margin-top:14px}
 #preview img{max-width:100%;max-height:320px;border-radius:12px;border:1px solid var(--line);display:block}
 #preview .pv-meta{font-size:12.5px;color:var(--muted);margin-top:8px}
+.pv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.pv-item{position:relative;border-radius:12px;overflow:hidden;border:2px solid var(--accent);cursor:pointer;background:var(--paper2)}
+.pv-item img{width:100%;height:130px;object-fit:cover;display:block;border:none;border-radius:0;max-height:none}
+.pv-item input{position:absolute;top:8px;left:8px;width:20px;height:20px;accent-color:var(--accent);cursor:pointer}
+.pv-item.off{border-color:var(--line);opacity:.45}
+.pv-tools{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}
+.pv-tools button{padding:4px 10px;font-size:13px}
 /* random hero */
 #reviewCard{position:relative;overflow:hidden;padding:24px;box-shadow:var(--shadow-hero)}
 #reviewCard::after{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--accent),transparent 130%)}
@@ -149,7 +156,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 <div id="app" class="hidden">
   <div class="card">
     <input type="url" id="urlInput" placeholder="粘贴图片链接，或推文 / 网页链接…">
-    <div id="preview"><img id="previewImg" alt=""><div class="pv-meta" id="previewMeta"></div></div>
+    <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-meta" id="previewMeta"></div></div>
     <div class="row">
       <input type="text" id="noteInput" placeholder="为什么好看（可选）">
     </div>
@@ -189,7 +196,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261213.1600";
+const BUILD_VERSION="20261213.1612";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -288,29 +295,30 @@ async function parseLink(url){
       try{
         const r=await fetch(base+m[2]);if(!r.ok)continue;
         const d=await r.json();const t=d.tweet||d;
-        const media=(t.media?.all||t.media_extended||[]).filter(x=>x.type==="photo"||x.type==="image"||/\.(jpe?g|png|webp)/i.test(x.url||""));
-        const img=media[0]?.url||t.media?.photos?.[0]?.url||"";
-        if(img)return{imageUrl:img,source:(t.author?.name||t.user_name||"")+" @"+(t.author?.screen_name||t.user_screen_name||m[1]),url:"https://x.com/"+m[1]+"/status/"+m[2],text:t.text||""};
+        const media=(t.media?.all||t.media_extended||t.media?.photos||[]).filter(x=>x.type==="photo"||x.type==="image"||/\.(jpe?g|png|webp)/i.test(x.url||""));
+        const urls=[...new Set(media.map(x=>x.url).filter(Boolean))];
+        if(!urls.length&&(t.media?.photos||[]).length)urls.push(...t.media.photos.map(x=>x.url).filter(Boolean));
+        if(urls.length)return{imageUrl:urls[0],imageUrls:urls,source:(t.author?.name||t.user_name||"")+" @"+(t.author?.screen_name||t.user_screen_name||m[1]),url:"https://x.com/"+m[1]+"/status/"+m[2],text:t.text||""};
       }catch(e){}
     }
-    return{imageUrl:"",source:"@"+m[1],url:"https://x.com/"+m[1]+"/status/"+m[2],text:""};
+    return{imageUrl:"",imageUrls:[],source:"@"+m[1],url:"https://x.com/"+m[1]+"/status/"+m[2],text:""};
   }
   if(IMG_EXT.test(url)||/pbs\.twimg\.com|images\.unsplash\.com|i\.imgur\.com/i.test(url)){
     let host="";try{host=new URL(url).hostname;}catch(e){}
-    return{imageUrl:url,source:host,url,text:""};
+    return{imageUrl:url,imageUrls:[url],source:host,url,text:""};
   }
   // 普通网页：og:image
   try{
     const r=await fetch("https://api.allorigins.win/raw?url="+encodeURIComponent(url));
     if(r.ok){
       const doc=new DOMParser().parseFromString(await r.text(),"text/html");
-      let img=doc.querySelector('meta[property="og:image"]')?.content||doc.querySelector('meta[name="twitter:image"]')?.content||"";
-      if(img){try{img=new URL(img,url).href;}catch(e){}}
+      const raw=[...doc.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"],meta[property="og:image:url"]')].map(e=>e.content).filter(Boolean);
+      const urls=[...new Set(raw.map(u=>{try{return new URL(u,url).href;}catch(e){return u;}}))];
       const title=doc.querySelector('meta[property="og:title"]')?.content||doc.title||"";
-      if(img)return{imageUrl:img,source:new URL(url).hostname,url,text:title};
+      if(urls.length)return{imageUrl:urls[0],imageUrls:urls,source:new URL(url).hostname,url,text:title};
     }
   }catch(e){}
-  return{imageUrl:"",source:"",url,text:""};
+  return{imageUrl:"",imageUrls:[],source:"",url,text:""};
 }
 let pending=null,parsing=false;
 $("urlInput").addEventListener("input",async()=>{
@@ -322,9 +330,10 @@ $("urlInput").addEventListener("input",async()=>{
   parsing=false;
   if($("urlInput").value.trim()!==v)return;
   pending=p;
-  if(p.imageUrl){
-    $("previewImg").src=p.imageUrl;
-    $("previewMeta").textContent=(p.source?p.source+" · ":"")+"已找到图片，点「存下」会把图片文件存进你的仓库。";
+  const urls=p.imageUrls?.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);
+  if(urls.length){
+    renderPreview(urls);
+    $("previewMeta").textContent=(p.source?p.source+" · ":"")+(urls.length>1?`共 ${urls.length} 张图，勾选要存的，点「存下」会把图片文件存进你的仓库。`:"已找到图片，点「存下」会把图片文件存进你的仓库。");
     $("preview").style.display="block";
     if(p.source&&!$("sourceInput").value)$("sourceInput").value=p.source;
     setStatus("");
@@ -332,6 +341,27 @@ $("urlInput").addEventListener("input",async()=>{
     setStatus("没能从这个链接里找到图片。可以换图片直链，或先存下链接本身。",true);
   }
 });
+function renderPreview(urls){
+  const g=$("previewGrid");g.innerHTML="";
+  for(const u of urls){
+    const label=document.createElement("label");label.className="pv-item";
+    label.innerHTML=`<input type="checkbox" checked data-url="${esc(u)}"><img alt="" loading="lazy" src="${esc(u)}">`;
+    const cb=label.querySelector("input");
+    cb.onchange=()=>{label.classList.toggle("off",!cb.checked);updatePreviewCount();};
+    g.appendChild(label);
+  }
+  $("previewTools").classList.toggle("hidden",urls.length<2);
+  updatePreviewCount();
+}
+function selectedUrls(){
+  return[...document.querySelectorAll("#previewGrid input[type=checkbox]:checked")].map(c=>c.dataset.url);
+}
+function updatePreviewCount(){
+  const total=document.querySelectorAll("#previewGrid input[type=checkbox]").length;
+  $("previewCount").textContent=`已选 ${selectedUrls().length} / ${total} 张`;
+}
+$("pvAll").onclick=()=>{document.querySelectorAll("#previewGrid input").forEach(c=>{c.checked=true;c.closest(".pv-item").classList.remove("off");});updatePreviewCount();};
+$("pvNone").onclick=()=>{document.querySelectorAll("#previewGrid input").forEach(c=>{c.checked=false;c.closest(".pv-item").classList.add("off");});updatePreviewCount();};
 /* ---------- 下载 + 压缩 ---------- */
 async function fetchImageBlob(url){
   const tries=[url,"https://api.allorigins.win/raw?url="+encodeURIComponent(url),
@@ -376,40 +406,50 @@ $("saveBtn").onclick=async()=>{
   const note=$("noteInput").value.trim(),source=$("sourceInput").value.trim();
   const p=pending&&pending.url?pending:await parseLink(rawUrl);
   const pageUrl=p.url||rawUrl;
-  if(images.some(f=>f.url===pageUrl&&f.remote_url===(p.imageUrl||""))){setStatus("这张已经存过了。",true);return;}
+  const allUrls=p.imageUrls?.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);
+  let urls=allUrls.length?(document.querySelectorAll("#previewGrid input").length?selectedUrls():allUrls):[];
+  if(allUrls.length&&!urls.length){setStatus("至少勾选一张图片。",true);return;}
+  if(!allUrls.length)urls=[""]; // 没找到图：只存链接本身
   saving=true;$("saveBtn").disabled=true;
-  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  const entry={id,note,source:source||p.source||"",url:pageUrl,remote_url:p.imageUrl||"",
-    file:"",created_at:new Date().toISOString(),review_count:0};
+  let saved=0,skipped=0,linkOnly=0,lastEntry=null;
   try{
-    if(p.imageUrl){
-      setStatus("下载图片中…");
-      try{
-        const raw=await fetchImageBlob(p.imageUrl);
-        const{blob,ext}=await compress(raw);
-        const path=`images/${id}.${ext}`;
-        setStatus("存入你的仓库中…");
-        await gh("PUT",path,{message:"add image "+id,
-          content:b64encodeBytes(new Uint8Array(await blob.arrayBuffer()))});
-        entry.file=path;
-        blobCache[path]=URL.createObjectURL(blob);
-      }catch(e){
-        setStatus("图片文件没能下载（对方站点限制），将只保存链接。",true);
-      }
+    for(let i=0;i<urls.length;i++){
+      const imgUrl=urls[i];
+      if(images.some(f=>f.url===pageUrl&&f.remote_url===imgUrl)){skipped++;continue;}
+      const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i;
+      const entry={id,note,source:source||p.source||"",url:pageUrl,remote_url:imgUrl,
+        file:"",created_at:new Date().toISOString(),review_count:0};
+      if(imgUrl){
+        setStatus(`下载图片中…（${i+1}/${urls.length}）`);
+        try{
+          const raw=await fetchImageBlob(imgUrl);
+          const{blob,ext}=await compress(raw);
+          const path=`images/${id}.${ext}`;
+          setStatus(`存入你的仓库中…（${i+1}/${urls.length}）`);
+          await gh("PUT",path,{message:"add image "+id,
+            content:b64encodeBytes(new Uint8Array(await blob.arrayBuffer()))});
+          entry.file=path;
+          blobCache[path]=URL.createObjectURL(blob);
+        }catch(e){linkOnly++;}
+      }else linkOnly++;
+      let duplicate=false;
+      await persist("add image",list=>{
+        if(list.some(f=>f.id===id))return list;
+        if(list.some(f=>f.url===entry.url&&f.remote_url===entry.remote_url)){duplicate=true;return null;}
+        list.push(entry);return list;
+      });
+      if(duplicate)skipped++;else{saved++;lastEntry=entry;}
     }
-    let duplicate=false;
-    await persist("add image",list=>{
-      if(list.some(f=>f.id===id))return list;
-      if(list.some(f=>f.url===entry.url&&f.remote_url===entry.remote_url)){duplicate=true;return null;}
-      list.push(entry);return list;
-    });
-    if(duplicate)setStatus("这张已经存过了。",true);
-    else{
+    if(saved){
       $("urlInput").value="";$("noteInput").value="";$("sourceInput").value="";
-      $("preview").style.display="none";pending=null;
-      render();showReview(entry);
-      setStatus(entry.file?"存好了，图片文件已进你的仓库。":"已存下链接（图片文件未下载成功）。");
+      $("preview").style.display="none";$("previewGrid").innerHTML="";pending=null;
+      render();if(lastEntry)showReview(lastEntry);
     }
+    const parts=[];
+    if(saved)parts.push(`存好了 ${saved} 张`);
+    if(skipped)parts.push(`${skipped} 张已存过跳过`);
+    if(linkOnly)parts.push(`${linkOnly} 张只存了链接（图片下载受限）`);
+    setStatus(parts.join("，")+"。",!saved);
   }catch(e){setStatus(e.message,true);}
   saving=false;$("saveBtn").disabled=false;
 };
