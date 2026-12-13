@@ -132,6 +132,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 #lightbox .lb-meta{color:#cfc6b4;font-size:13px;margin-top:14px;text-align:center;line-height:1.7;max-width:640px}
 #lightbox .lb-meta a{color:#e8a08e}
 #lightbox .lb-close{position:absolute;top:max(16px,env(safe-area-inset-top));right:18px;background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:8px 16px}
+/* drag & drop upload */
+#dropOverlay{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:rgba(43,32,24,.45);backdrop-filter:blur(3px);padding:24px}
+#dropOverlay.open{display:grid}
+#dropOverlay .drop-box{border:2.5px dashed var(--accent);border-radius:22px;background:var(--card);color:var(--accent);font-family:var(--serif);font-size:22px;letter-spacing:.18em;padding:56px 44px;text-align:center;box-shadow:var(--shadow-hero)}
+.upload-row{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.upload-hint{font-size:12.5px;color:var(--muted)}
+.btn-upload{background:var(--accent-soft);color:var(--accent);font-weight:600;letter-spacing:.08em;border-radius:999px;padding:10px 18px}
 </style>
 </head>
 <body>
@@ -140,7 +147,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
   <div class="seal">图</div>
   <div>
     <h1>图片收件箱</h1>
-    <div class="sub">粘贴链接，存下好看 · 图片文件存在你的私有仓库 image-data 里</div>
+    <div class="sub">粘贴链接、拖拽或上传，存下好看 · 图片文件存在你的私有仓库 image-data 里</div>
   </div>
 </header>
 
@@ -155,7 +162,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 
 <div id="app" class="hidden">
   <div class="card">
-    <input type="url" id="urlInput" placeholder="粘贴图片链接，或推文 / 网页链接…">
+    <input type="url" id="urlInput" placeholder="粘贴图片链接，或推文 / 网页链接…也可以直接拖图片进来">
     <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-meta" id="previewMeta"></div></div>
     <div class="row">
       <input type="text" id="noteInput" placeholder="为什么好看（可选）">
@@ -163,6 +170,11 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
     <div class="row">
       <input type="text" id="sourceInput" placeholder="出处（可选）">
       <button class="btn-primary" id="saveBtn">存下</button>
+    </div>
+    <div class="upload-row">
+      <button class="btn-upload" id="uploadBtn" type="button">上传图片</button>
+      <span class="upload-hint">或把图片拖到页面上、复制图片后 Ctrl/⌘+V 粘贴</span>
+      <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
     </div>
     <div id="status"></div>
   </div>
@@ -189,6 +201,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 <footer>留 住 好 看</footer>
 </div>
 <div id="updateBanner" class="hidden" role="button">有新版本，点此刷新</div>
+<div id="dropOverlay"><div class="drop-box">松手，存下这些图片</div></div>
 <div id="lightbox">
   <button class="lb-close" id="lbClose">关闭</button>
   <img id="lbImg" alt="">
@@ -196,7 +209,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261213.1622";
+const BUILD_VERSION="20261213.1635";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -322,6 +335,7 @@ async function parseLink(url){
 }
 let pending=null,parsing=false;
 $("urlInput").addEventListener("input",async()=>{
+  if(pendingFiles.length)clearPendingFiles();
   const v=$("urlInput").value.trim();
   $("preview").style.display="none";pending=null;
   if(!/^https?:\/\//.test(v))return;
@@ -362,6 +376,69 @@ function updatePreviewCount(){
 }
 $("pvAll").onclick=()=>{document.querySelectorAll("#previewGrid input").forEach(c=>{c.checked=true;c.closest(".pv-item").classList.remove("off");});updatePreviewCount();};
 $("pvNone").onclick=()=>{document.querySelectorAll("#previewGrid input").forEach(c=>{c.checked=false;c.closest(".pv-item").classList.add("off");});updatePreviewCount();};
+/* ---------- 本地上传：拖拽 / 粘贴 / 文件选择 ---------- */
+let pendingFiles=[]; // {file,url(objectURL),name}
+function clearPendingFiles(){
+  for(const f of pendingFiles)URL.revokeObjectURL(f.url);
+  pendingFiles=[];
+}
+function addFiles(fileList){
+  const files=[...fileList].filter(f=>f.type.startsWith("image/")||/\.(jpe?g|png|gif|webp|avif|bmp|svg|heic|heif)$/i.test(f.name||""));
+  if(!files.length){setStatus("没有可上传的图片文件。",true);return;}
+  // 与链接解析互斥：开始上传就清掉链接预览
+  pending=null;$("urlInput").value="";
+  for(const file of files)pendingFiles.push({file,url:URL.createObjectURL(file),name:file.name||"粘贴的图片"});
+  renderFilePreview();
+  setStatus("");
+}
+function renderFilePreview(){
+  const g=$("previewGrid");g.innerHTML="";
+  pendingFiles.forEach((f,i)=>{
+    const label=document.createElement("label");label.className="pv-item";label.title=f.name;
+    label.innerHTML=`<input type="checkbox" checked data-file-index="${i}"><img alt="" src="${f.url}">`;
+    const cb=label.querySelector("input");
+    cb.onchange=()=>{label.classList.toggle("off",!cb.checked);updatePreviewCount();};
+    g.appendChild(label);
+  });
+  $("previewTools").classList.toggle("hidden",pendingFiles.length<2);
+  $("previewMeta").textContent=`已选 ${pendingFiles.length} 张本地图片，勾选要存的，点「存下」会把图片文件存进你的仓库。`;
+  $("preview").style.display="block";
+  updatePreviewCount();
+}
+function selectedFiles(){
+  return[...document.querySelectorAll("#previewGrid input[data-file-index]:checked")]
+    .map(c=>pendingFiles[Number(c.dataset.fileIndex)]).filter(Boolean);
+}
+$("uploadBtn").onclick=()=>$("fileInput").click();
+$("fileInput").addEventListener("change",e=>{addFiles(e.target.files);e.target.value="";});
+let dragDepth=0;
+window.addEventListener("dragenter",e=>{
+  if(![...(e.dataTransfer?.types||[])].includes("Files"))return;
+  e.preventDefault();dragDepth++;$("dropOverlay").classList.add("open");
+});
+window.addEventListener("dragover",e=>{
+  if([...(e.dataTransfer?.types||[])].includes("Files"))e.preventDefault();
+});
+window.addEventListener("dragleave",e=>{
+  if(--dragDepth<=0){dragDepth=0;$("dropOverlay").classList.remove("open");}
+});
+window.addEventListener("drop",e=>{
+  if(![...(e.dataTransfer?.types||[])].includes("Files"))return;
+  e.preventDefault();dragDepth=0;$("dropOverlay").classList.remove("open");
+  if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files);
+});
+document.addEventListener("paste",e=>{
+  const files=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith("image/"));
+  if(!files.length)return; // 纯文本粘贴不拦截
+  e.preventDefault();
+  addFiles(files.map((f,i)=>f.name&&f.name!=="image.png"?f:new File([f],`粘贴图片-${Date.now()}-${i+1}.png`,{type:f.type})));
+});
+async function fileHash(file){
+  try{
+    const buf=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
+    return[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+  }catch(e){return "";}
+}
 /* ---------- 下载 + 压缩 ---------- */
 async function fetchImageBlob(url){
   const tries=[url,"https://api.allorigins.win/raw?url="+encodeURIComponent(url),
@@ -390,18 +467,31 @@ async function compress(blob){
     if(scale===1&&blob.size<900*1024)return{blob,ext:/png/.test(blob.type)?"png":"jpg"};
     const c=document.createElement("canvas");
     c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
-    c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    const ctx=c.getContext("2d");ctx.drawImage(bmp,0,0,c.width,c.height);
+    if(/png|webp/.test(blob.type)){
+      // 有透明通道就保留 PNG，不压成 JPEG
+      try{
+        const px=ctx.getImageData(0,0,c.width,c.height).data;
+        let transparent=false;
+        for(let i=3;i<px.length;i+=16){if(px[i]<250){transparent=true;break;}}
+        if(transparent){
+          const outP=await new Promise(res=>c.toBlob(res,"image/png"));
+          if(outP)return{blob:outP,ext:"png"};
+        }
+      }catch(e){}
+    }
     const out=await new Promise(res=>c.toBlob(res,"image/jpeg",0.85));
     if(out&&out.size<blob.size)return{blob:out,ext:"jpg"};
   }catch(e){}
-  return{blob,ext:/png/.test(blob.type)?"png":"jpg"};
+  const m=(blob.type||"").match(/image\/(\w+)/);return{blob,ext:/png/.test(blob.type)?"png":(m?m[1].replace("jpeg","jpg"):"jpg")};
 }
 /* ---------- 保存 ---------- */
 let saving=false;
 $("saveBtn").onclick=async()=>{
   if(saving)return;
+  if(pendingFiles.length)return saveUploads();
   const rawUrl=$("urlInput").value.trim();
-  if(!rawUrl){setStatus("先粘贴一个链接。",true);return;}
+  if(!rawUrl){setStatus("先粘贴一个链接，或拖拽 / 上传图片。",true);return;}
   if(parsing){setStatus("还在解析，稍等一下…");return;}
   const note=$("noteInput").value.trim(),source=$("sourceInput").value.trim();
   const p=pending&&pending.url?pending:await parseLink(rawUrl);
@@ -453,6 +543,48 @@ $("saveBtn").onclick=async()=>{
   }catch(e){setStatus(e.message,true);}
   saving=false;$("saveBtn").disabled=false;
 };
+async function saveUploads(){
+  const files=selectedFiles();
+  if(!files.length){setStatus("至少勾选一张图片。",true);return;}
+  const note=$("noteInput").value.trim(),source=$("sourceInput").value.trim();
+  saving=true;$("saveBtn").disabled=true;
+  let saved=0,skipped=0,lastEntry=null;
+  try{
+    for(let i=0;i<files.length;i++){
+      const{file,name}=files[i];
+      setStatus(`处理图片中…（${i+1}/${files.length}）`);
+      const hash=await fileHash(file);
+      if(hash&&images.some(f=>f.hash===hash)){skipped++;continue;}
+      const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i;
+      const{blob,ext}=await compress(file);
+      const path=`images/${id}.${ext}`;
+      setStatus(`存入你的仓库中…（${i+1}/${files.length}）`);
+      await gh("PUT",path,{message:"upload image "+id,
+        content:b64encodeBytes(new Uint8Array(await blob.arrayBuffer()))});
+      const entry={id,note,source:source||"本地上传",url:"",remote_url:"",
+        file:path,hash,filename:name,created_at:new Date().toISOString(),review_count:0};
+      let duplicate=false;
+      await persist("upload image",list=>{
+        if(list.some(f=>f.id===id))return list;
+        if(hash&&list.some(f=>f.hash===hash)){duplicate=true;return null;}
+        list.push(entry);return list;
+      });
+      if(duplicate)skipped++;
+      else{saved++;lastEntry=entry;blobCache[path]=URL.createObjectURL(blob);}
+    }
+    if(saved){
+      clearPendingFiles();
+      $("noteInput").value="";$("sourceInput").value="";
+      $("preview").style.display="none";$("previewGrid").innerHTML="";
+      render();if(lastEntry)showReview(lastEntry);
+    }
+    const parts=[];
+    if(saved)parts.push(`存好了 ${saved} 张`);
+    if(skipped)parts.push(`${skipped} 张已存过跳过`);
+    setStatus(parts.join("，")+"。",!saved);
+  }catch(e){setStatus(e.message,true);}
+  saving=false;$("saveBtn").disabled=false;
+}
 /* ---------- 随机一张 ---------- */
 function showReview(f){
   if(!f){$("reviewImg").classList.add("hidden");$("reviewEmpty").classList.remove("hidden");
