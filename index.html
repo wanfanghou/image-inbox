@@ -250,6 +250,30 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 #reviewImg.slide-next{animation:slideNext .32s ease both}
 #reviewImg.slide-prev{animation:slidePrev .32s ease both}
 @media(max-width:640px){.review-arrow{width:38px;height:38px}.review-arrow.prev{left:4px}.review-arrow.next{right:4px}}
+/* 沉浸浏览 */
+#immersive{position:fixed;inset:0;z-index:84;background:#0d0b09;display:none;touch-action:pan-y}
+#immersive.open{display:block}
+#immersive.idle{cursor:none}
+#immersiveImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}
+#immersiveImg.slide-next{animation:slideNext .32s ease both}
+#immersiveImg.slide-prev{animation:slidePrev .32s ease both}
+.imm-ui{transition:opacity .35s}
+#immersive.idle .imm-ui{opacity:0;pointer-events:none}
+.imm-top{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px;display:flex;gap:10px;z-index:3}
+.imm-btn{background:rgba(24,20,16,.55);color:#f3ead9;border:1px solid rgba(243,234,217,.28);backdrop-filter:blur(8px);border-radius:999px;padding:9px 16px;font-size:14px;font-weight:600;letter-spacing:.06em}
+.imm-btn:hover{background:rgba(176,58,46,.75)}
+.imm-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:48px;height:48px;border-radius:999px;padding:0;display:grid;place-items:center;font-size:24px;line-height:1;background:rgba(24,20,16,.45);color:#f3ead9;border:1px solid rgba(243,234,217,.25);backdrop-filter:blur(8px)}
+.imm-arrow:active{transform:translateY(-50%) scale(.94)}
+.imm-arrow.prev{left:16px}.imm-arrow.next{right:16px}
+.imm-arrow:disabled{opacity:.25;cursor:default}
+.imm-info{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:44px 22px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,rgba(10,8,6,.78));color:#ece2cf;pointer-events:none}
+.imm-info a{pointer-events:auto}
+.imm-info .caption-text{color:#f0e7d4;border-left-color:#d96a55;max-height:22dvh;overflow-y:auto;margin-top:0}
+.imm-info .caption-details{margin-top:0}
+.imm-info .caption-details summary{color:#e8a08e;pointer-events:auto}
+.imm-meta{margin-top:10px;font-size:13px;color:#cbbfa8;display:flex;gap:8px 16px;flex-wrap:wrap}
+.imm-meta a{color:#e8a08e;text-decoration:none;font-weight:600}
+#toast{z-index:96}
 /* 首页左右两栏：左上传+队列，右随机一张撑满视口 */
 @media(min-width:1100px){
   body[data-page="home"] .wrap{max-width:1260px}
@@ -331,7 +355,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
     <div id="reviewCaption"></div>
     <div class="review-note" id="reviewNote"></div>
     <div class="meta" id="reviewMeta"></div>
-    <div class="review-actions"><button class="btn-ghost" id="shuffleBtn">换一张</button><button class="btn-danger hidden" id="reviewDeleteBtn" type="button">删除这张</button></div>
+    <div class="review-actions"><button class="btn-ghost" id="shuffleBtn">换一张</button><button class="btn-ghost" id="immersiveBtn" type="button">沉浸浏览</button><button class="btn-danger hidden" id="reviewDeleteBtn" type="button">删除这张</button></div>
   </div>
   </div>
 
@@ -361,6 +385,16 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 <div id="toast" role="status"></div>
 <div id="updateBanner" class="hidden" role="button">有新版本，点此刷新</div>
 <div id="dropOverlay"><div class="drop-box">松手，存下这些图片</div></div>
+<div id="immersive" role="dialog" aria-label="沉浸浏览">
+  <img id="immersiveImg" alt="">
+  <div class="imm-ui imm-top">
+    <button class="imm-btn" id="immDeleteBtn" type="button">删除这张</button>
+    <button class="imm-btn" id="immExitBtn" type="button">退出 ✕</button>
+  </div>
+  <button class="imm-ui imm-arrow prev" id="immPrevBtn" type="button" aria-label="上一张">‹</button>
+  <button class="imm-ui imm-arrow next" id="immNextBtn" type="button" aria-label="下一张">›</button>
+  <div class="imm-ui imm-info"><div id="immCaption"></div><div class="imm-meta" id="immMeta"></div></div>
+</div>
 <div id="lightbox">
   <button class="lb-close" id="lbClose">关闭</button>
   <img id="lbImg" alt="">
@@ -369,7 +403,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261214.2150";
+const BUILD_VERSION="20261214.2200";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -1186,11 +1220,15 @@ function syncReviewArrows(){
   $("reviewNextBtn").disabled=!images.length;
   $("reviewPrevBtn").classList.toggle("hidden",!images.length);
   $("reviewNextBtn").classList.toggle("hidden",!images.length);
+  const ip=$("immPrevBtn"),inb=$("immNextBtn");
+  if(ip)ip.disabled=reviewPos<=0;
+  if(inb)inb.disabled=!images.length;
 }
 function showReview(f,dir){
   if(!f){reviewId=null;$("reviewImg").classList.add("hidden");$("reviewEmpty").classList.remove("hidden");
     $("reviewDeleteBtn").classList.add("hidden");syncReviewArrows();
-    $("reviewCaption").innerHTML="";$("reviewNote").textContent="";$("reviewMeta").innerHTML="";return;}
+    $("reviewCaption").innerHTML="";$("reviewNote").textContent="";$("reviewMeta").innerHTML="";
+    if(immersiveOpen)closeImmersive();return;}
   $("reviewDeleteBtn").classList.remove("hidden");
   reviewId=f.id;
   $("reviewEmpty").classList.add("hidden");
@@ -1200,8 +1238,10 @@ function showReview(f,dir){
   syncReviewArrows();
   img.removeAttribute("src");
   hydrateImg(img,f);
-  img.onclick=()=>openLightbox(f);
+  img.onclick=()=>openImmersive();
+  img.title="点击沉浸浏览";
   $("reviewCaption").innerHTML=captionBlock(f.caption,false);
+  if(immersiveOpen)renderImmersive(f,dir);
   $("reviewNote").textContent=f.note?("—— "+f.note):"";
   $("reviewMeta").innerHTML=metaHTML(f);
 }
@@ -1257,6 +1297,64 @@ $("reviewStage").addEventListener("touchend",e=>{
   swipeX=swipeY=null;
   if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.4)reviewStep(dx<0?1:-1);
 },{passive:true});
+/* ---------- 沉浸浏览 ---------- */
+let immersiveOpen=false,immIdleTimer=null,immWasFullscreen=false;
+function renderImmersive(f,dir){
+  const img=$("immersiveImg");
+  img.classList.remove("slide-next","slide-prev");
+  img.removeAttribute("src");hydrateImg(img,f);
+  if(dir){void img.offsetWidth;img.classList.add(dir==="prev"?"slide-prev":"slide-next");}
+  $("immCaption").innerHTML=captionBlock(f.caption,false);
+  $("immMeta").innerHTML=(f.note?`<span>—— ${esc(f.note)}</span>`:"")+metaHTML(f);
+  syncReviewArrows();
+}
+function immPoke(){
+  const el=$("immersive");el.classList.remove("idle");
+  clearTimeout(immIdleTimer);
+  immIdleTimer=setTimeout(()=>{if(immersiveOpen)el.classList.add("idle");},2800);
+}
+async function openImmersive(){
+  const f=images.find(x=>x.id===reviewId);if(!f)return;
+  immersiveOpen=true;
+  $("immersive").classList.add("open");
+  renderImmersive(f);immPoke();
+  try{
+    if(document.documentElement.requestFullscreen&&!document.fullscreenElement){
+      await document.documentElement.requestFullscreen();immWasFullscreen=true;
+    }
+  }catch(e){/* 不允许全屏就用固定覆盖层 */}
+}
+async function closeImmersive(){
+  immersiveOpen=false;immWasFullscreen=false;
+  clearTimeout(immIdleTimer);
+  $("immersive").classList.remove("open","idle");
+  try{if(document.fullscreenElement)await document.exitFullscreen();}catch(e){}
+}
+$("immersiveBtn").onclick=openImmersive;
+$("immExitBtn").onclick=closeImmersive;
+$("immPrevBtn").onclick=()=>{reviewStep(-1);immPoke();};
+$("immNextBtn").onclick=()=>{reviewStep(1);immPoke();};
+$("immDeleteBtn").onclick=()=>{if(reviewId){requestDelete(reviewId);immPoke();}};
+$("immersive").addEventListener("mousemove",immPoke);
+$("immersive").addEventListener("click",e=>{
+  if(e.target.closest("button,a,summary"))return;
+  const el=$("immersive");
+  if(el.classList.contains("idle"))immPoke();
+  else{clearTimeout(immIdleTimer);el.classList.add("idle");}
+});
+let immSwipeX=null,immSwipeY=null;
+$("immersive").addEventListener("touchstart",e=>{
+  const t=e.changedTouches[0];immSwipeX=t.clientX;immSwipeY=t.clientY;immPoke();
+},{passive:true});
+$("immersive").addEventListener("touchend",e=>{
+  if(immSwipeX===null)return;
+  const t=e.changedTouches[0],dx=t.clientX-immSwipeX,dy=t.clientY-immSwipeY;
+  immSwipeX=immSwipeY=null;
+  if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.4){reviewStep(dx<0?1:-1);immPoke();}
+},{passive:true});
+document.addEventListener("fullscreenchange",()=>{
+  if(immersiveOpen&&immWasFullscreen&&!document.fullscreenElement)closeImmersive();
+});
 /* ---------- 画廊 ---------- */
 function render(){
   $("count").textContent="· "+images.length+" 张";
@@ -1360,7 +1458,7 @@ async function openLightbox(f){
 }
 $("lbClose").onclick=()=>$("lightbox").classList.remove("open");
 $("lightbox").addEventListener("click",e=>{if(e.target.id==="lightbox")$("lightbox").classList.remove("open");});
-document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(immersiveOpen)closeImmersive();else $("lightbox").classList.remove("open");}});
 /* ---------- 连接 ---------- */
 $("disconnectBtn").onclick=()=>{
   if(!confirm("清除这台设备上保存的令牌？数据还在你的仓库里，不受影响。"))return;
