@@ -239,6 +239,17 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 .btn-danger{background:transparent;color:var(--accent);border:1px solid var(--accent);font-weight:600;letter-spacing:.08em;border-radius:999px}
 .btn-danger:hover{background:var(--accent-soft)}
 .review-actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.review-stage{position:relative;touch-action:pan-y}
+.review-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:42px;height:42px;border-radius:999px;padding:0;display:grid;place-items:center;font-size:20px;line-height:1;background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--accent);border:1px solid var(--line);backdrop-filter:blur(6px);box-shadow:var(--shadow)}
+.review-arrow:hover{background:var(--accent-soft)}
+.review-arrow:active{transform:translateY(-50%) scale(.94)}
+.review-arrow.prev{left:8px}.review-arrow.next{right:8px}
+.review-arrow:disabled{opacity:.28;cursor:default}
+@keyframes slideNext{from{opacity:0;transform:translateX(34px)}to{opacity:1;transform:none}}
+@keyframes slidePrev{from{opacity:0;transform:translateX(-34px)}to{opacity:1;transform:none}}
+#reviewImg.slide-next{animation:slideNext .32s ease both}
+#reviewImg.slide-prev{animation:slidePrev .32s ease both}
+@media(max-width:640px){.review-arrow{width:38px;height:38px}.review-arrow.prev{left:4px}.review-arrow.next{right:4px}}
 #toast{position:fixed;left:50%;transform:translate(-50%,16px);bottom:calc(22px + env(safe-area-inset-bottom));z-index:70;background:var(--ink);color:var(--paper);border-radius:999px;padding:10px 12px 10px 20px;font-size:14px;display:flex;align-items:center;gap:12px;box-shadow:0 14px 36px -10px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:calc(100vw - 32px)}
 #toast.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
 #toast button{background:var(--accent);color:#fff8ec;border-radius:999px;padding:6px 14px;font-size:13.5px;font-weight:600}
@@ -303,7 +314,11 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 
   <div class="card tab-panel" id="reviewCard" data-tab-panel="home">
     <div class="review-label">随机一张</div>
-    <img id="reviewImg" alt="" class="hidden">
+    <div class="review-stage" id="reviewStage">
+      <button class="review-arrow prev" id="reviewPrevBtn" type="button" aria-label="上一张" title="上一张（←）">‹</button>
+      <img id="reviewImg" alt="" class="hidden">
+      <button class="review-arrow next" id="reviewNextBtn" type="button" aria-label="下一张" title="下一张（→）">›</button>
+    </div>
     <div class="empty hidden" id="reviewEmpty">还没有图片，先存第一张吧。</div>
     <div id="reviewCaption"></div>
     <div class="review-note" id="reviewNote"></div>
@@ -335,7 +350,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261214.2130";
+const BUILD_VERSION="20261214.2140";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -1146,15 +1161,24 @@ function renderStats(){
 }
 
 /* ---------- 随机一张 ---------- */
-function showReview(f){
+let reviewHistory=[],reviewPos=-1;
+function syncReviewArrows(){
+  $("reviewPrevBtn").disabled=reviewPos<=0;
+  $("reviewNextBtn").disabled=!images.length;
+  $("reviewPrevBtn").classList.toggle("hidden",!images.length);
+  $("reviewNextBtn").classList.toggle("hidden",!images.length);
+}
+function showReview(f,dir){
   if(!f){reviewId=null;$("reviewImg").classList.add("hidden");$("reviewEmpty").classList.remove("hidden");
-    $("reviewDeleteBtn").classList.add("hidden");
+    $("reviewDeleteBtn").classList.add("hidden");syncReviewArrows();
     $("reviewCaption").innerHTML="";$("reviewNote").textContent="";$("reviewMeta").innerHTML="";return;}
   $("reviewDeleteBtn").classList.remove("hidden");
   reviewId=f.id;
   $("reviewEmpty").classList.add("hidden");
-  const img=$("reviewImg");img.classList.remove("hidden");img.style.opacity="0";
+  const img=$("reviewImg");img.classList.remove("hidden","slide-next","slide-prev");img.style.opacity="0";
   img.onload=()=>{img.style.opacity="1";};
+  if(dir){void img.offsetWidth;img.classList.add(dir==="prev"?"slide-prev":"slide-next");}
+  syncReviewArrows();
   img.removeAttribute("src");
   hydrateImg(img,f);
   img.onclick=()=>openLightbox(f);
@@ -1169,7 +1193,9 @@ function shuffle(){
   const weights=pool.map(f=>1/(1+(f.review_count||0)));
   let r=Math.random()*weights.reduce((a,b)=>a+b,0),pick=pool[0];
   for(let i=0;i<pool.length;i++){r-=weights[i];if(r<=0){pick=pool[i];break;}}
-  showReview(pick);
+  reviewHistory=reviewHistory.slice(0,reviewPos+1);
+  reviewHistory.push(pick.id);reviewPos=reviewHistory.length-1;
+  showReview(pick,"next");
   const pickId=pick.id;
   persist("review "+pickId,list=>{
     const f=list.find(x=>x.id===pickId);
@@ -1179,6 +1205,39 @@ function shuffle(){
   }).catch(()=>{});
 }
 $("shuffleBtn").onclick=shuffle;
+function reviewStep(dir){
+  if(dir<0){
+    if(reviewPos<=0)return;
+    let i=reviewPos-1;
+    while(i>=0&&!images.some(f=>f.id===reviewHistory[i]))i--;
+    if(i<0)return;
+    reviewPos=i;showReview(images.find(f=>f.id===reviewHistory[i]),"prev");
+  }else{
+    let i=reviewPos+1;
+    while(i<reviewHistory.length&&!images.some(f=>f.id===reviewHistory[i]))i++;
+    if(i<reviewHistory.length){reviewPos=i;showReview(images.find(f=>f.id===reviewHistory[i]),"next");}
+    else shuffle();
+  }
+}
+$("reviewPrevBtn").onclick=()=>reviewStep(-1);
+$("reviewNextBtn").onclick=()=>reviewStep(1);
+document.addEventListener("keydown",e=>{
+  if(activeTab!=="home"||$("lightbox").classList.contains("open"))return;
+  const ae=document.activeElement;
+  if(ae&&(/INPUT|TEXTAREA|SELECT/.test(ae.tagName)||ae.isContentEditable))return;
+  if(e.key==="ArrowLeft"){e.preventDefault();reviewStep(-1);}
+  else if(e.key==="ArrowRight"){e.preventDefault();reviewStep(1);}
+});
+let swipeX=null,swipeY=null;
+$("reviewStage").addEventListener("touchstart",e=>{
+  const t=e.changedTouches[0];swipeX=t.clientX;swipeY=t.clientY;
+},{passive:true});
+$("reviewStage").addEventListener("touchend",e=>{
+  if(swipeX===null)return;
+  const t=e.changedTouches[0],dx=t.clientX-swipeX,dy=t.clientY-swipeY;
+  swipeX=swipeY=null;
+  if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.4)reviewStep(dx<0?1:-1);
+},{passive:true});
 /* ---------- 画廊 ---------- */
 function render(){
   $("count").textContent="· "+images.length+" 张";
@@ -1242,14 +1301,22 @@ function requestDelete(id){
   pendingDelete=pd;
   pd.timer=setTimeout(()=>{finalizeDelete(pd);},6000);
   render();
-  if(reviewId===id){reviewStarted=true;shuffle();}
+  if(reviewId===id){
+    reviewHistory=reviewHistory.filter(x=>x!==id);
+    reviewPos=Math.min(reviewPos,reviewHistory.length-1);
+    reviewStarted=true;shuffle();
+  }
   showToast(`已删除这张图片 <button type="button" id="undoDeleteBtn">撤销</button>`);
   $("undoDeleteBtn").onclick=()=>{
     clearTimeout(pd.timer);
     if(pendingDelete===pd)pendingDelete=null;
     if(!images.some(x=>x.id===item.id))images.splice(Math.min(index,images.length),0,item);
     render();
-    if(activeTab==="home")showReview(item);
+    if(activeTab==="home"){
+      if(!reviewHistory.includes(item.id)){reviewHistory=reviewHistory.slice(0,reviewPos+1);reviewHistory.push(item.id);reviewPos=reviewHistory.length-1;}
+      else reviewPos=reviewHistory.indexOf(item.id);
+      showReview(item,"prev");
+    }
     $("toast").classList.remove("show");
     setStatus("已撤销删除。");
   };
