@@ -250,6 +250,24 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 #reviewImg.slide-next{animation:slideNext .32s ease both}
 #reviewImg.slide-prev{animation:slidePrev .32s ease both}
 @media(max-width:640px){.review-arrow{width:38px;height:38px}.review-arrow.prev{left:4px}.review-arrow.next{right:4px}}
+/* 首页左右两栏：左上传+队列，右随机一张撑满视口 */
+@media(min-width:1100px){
+  body[data-page="home"] .wrap{max-width:1260px}
+  .home-grid{display:grid;grid-template-columns:minmax(350px,420px) minmax(0,1fr);gap:18px;align-items:start}
+  .home-grid .card{margin-bottom:0}
+  #reviewCard{position:sticky;top:28px;height:calc(100dvh - 56px);display:flex;flex-direction:column}
+  #reviewCard .review-label{flex:none}
+  .review-stage{flex:1;min-height:0;display:grid;place-items:center}
+  #reviewImg{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+  #reviewCaption{flex:none;max-height:16dvh;overflow-y:auto}
+  #reviewCard .review-note,#reviewCard .meta,#reviewCard .review-actions{flex:none}
+}
+@media(min-width:900px) and (max-width:1099px){
+  #reviewImg{max-height:62dvh;object-fit:contain}
+}
+@media(max-width:899px){
+  #reviewImg{width:100%;height:auto;max-height:60dvh;object-fit:contain}
+}
 #toast{position:fixed;left:50%;transform:translate(-50%,16px);bottom:calc(22px + env(safe-area-inset-bottom));z-index:70;background:var(--ink);color:var(--paper);border-radius:999px;padding:10px 12px 10px 20px;font-size:14px;display:flex;align-items:center;gap:12px;box-shadow:0 14px 36px -10px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:calc(100vw - 32px)}
 #toast.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
 #toast button{background:var(--accent);color:#fff8ec;border-radius:999px;padding:6px 14px;font-size:13.5px;font-weight:600}
@@ -283,7 +301,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
       <button class="tab-btn" type="button" role="tab" data-tab="stats"><span class="tab-ico">计</span><span class="tab-text">统计<span class="tab-desc">提交与作者</span></span></button>
     </nav>
   </aside>
-  <div class="card tab-panel" id="uploadCard" data-tab-panel="home">
+  <div class="home-grid tab-panel" data-tab-panel="home">
+  <div class="card" id="uploadCard">
     <input type="url" id="urlInput" placeholder="粘贴图片链接，或推文 / 网页链接…也可以直接拖图片进来">
     <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-caption"><label for="captionInput">原文文字（自动抓取，可删改；没有也可以自己写）</label><textarea id="captionInput" rows="3" placeholder="推文 / 网页的文字会一起存下来…"></textarea></div><div class="pv-meta" id="previewMeta"></div></div>
     <div class="row">
@@ -301,18 +320,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
     <div id="status"></div>
     <div id="queuePanel" class="hidden"><div class="queue-title">后台保存队列</div><div id="queueList"></div></div>
   </div>
-
-  <div class="card tab-panel" id="galleryCard" data-tab-panel="gallery">
-    <h2>全部图片 <span id="count"></span></h2>
-    <input type="search" id="searchInput" placeholder="搜索原文文字 / 备注 / 出处…">
-    <div id="gallery"></div>
-    <div class="row">
-      <button class="btn-ghost" id="exportBtn">导出清单</button>
-      <button class="btn-plain" id="disconnectBtn">断开连接（清除本机令牌）</button>
-    </div>
-  </div>
-
-  <div class="card tab-panel" id="reviewCard" data-tab-panel="home">
+  <div class="card" id="reviewCard">
     <div class="review-label">随机一张</div>
     <div class="review-stage" id="reviewStage">
       <button class="review-arrow prev" id="reviewPrevBtn" type="button" aria-label="上一张" title="上一张（←）">‹</button>
@@ -324,6 +332,17 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
     <div class="review-note" id="reviewNote"></div>
     <div class="meta" id="reviewMeta"></div>
     <div class="review-actions"><button class="btn-ghost" id="shuffleBtn">换一张</button><button class="btn-danger hidden" id="reviewDeleteBtn" type="button">删除这张</button></div>
+  </div>
+  </div>
+
+  <div class="card tab-panel" id="galleryCard" data-tab-panel="gallery">
+    <h2>全部图片 <span id="count"></span></h2>
+    <input type="search" id="searchInput" placeholder="搜索原文文字 / 备注 / 出处…">
+    <div id="gallery"></div>
+    <div class="row">
+      <button class="btn-ghost" id="exportBtn">导出清单</button>
+      <button class="btn-plain" id="disconnectBtn">断开连接（清除本机令牌）</button>
+    </div>
   </div>
 
   <div class="card stats tab-panel" id="statsCard" data-tab-panel="stats">
@@ -350,7 +369,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261214.2140";
+const BUILD_VERSION="20261214.2150";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -385,7 +404,7 @@ function normalizeTab(h){return TABS.includes(h)?h:(LEGACY_TABS[h]||null);}
 function tabFromHash(){return normalizeTab((location.hash||"").replace(/^#/,""));}
 function activateTab(name,opts={}){
   name=normalizeTab(name)||"home";
-  activeTab=name;
+  activeTab=name;document.body.dataset.page=name;
   document.querySelectorAll("[data-tab-panel]").forEach(el=>{el.hidden=el.dataset.tabPanel!==name;});
   document.querySelectorAll(".tab-btn").forEach(b=>{
     const on=b.dataset.tab===name;b.classList.toggle("on",on);b.setAttribute("aria-selected",on?"true":"false");
