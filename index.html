@@ -302,18 +302,32 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 #toast{z-index:96}
 /* 首页上传居中；随机一张独立整页 */
 [data-tab-panel="home"]{max-width:760px;margin:0 auto}
+/* 随机一张：固定窗口，图片 contain 适配，整卡一屏内不滚动 */
+body[data-page="random"]{overflow:hidden}
+body[data-page="random"] footer{display:none}
+#reviewCard{display:flex;flex-direction:column;margin-bottom:0;min-height:0}
+#reviewCard .review-label{flex:none}
+.review-stage{flex:1 1 auto;min-height:0;overflow:hidden}
+#reviewImg{position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+#reviewCaption{flex:none;max-height:11dvh;overflow-y:auto}
+#reviewAnnot{flex:none;max-height:22dvh;overflow-y:auto}
+#reviewAnnot .annot-list{max-height:9dvh}
+#reviewCard .review-note{flex:none;max-height:9dvh;overflow-y:auto}
+#reviewCard .meta,#reviewCard .review-actions{flex:none}
 @media(min-width:900px){
-  body[data-page="random"] .wrap{max-width:1120px}
-  #reviewCard{height:calc(100dvh - 56px);display:flex;flex-direction:column;margin-bottom:0}
-  #reviewCard .review-label{flex:none}
-  .review-stage{flex:1;min-height:0;display:grid;place-items:center}
-  #reviewImg{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
-  #reviewCaption{flex:none;max-height:14dvh;overflow-y:auto}
-  #reviewAnnot{flex:none;max-height:26dvh;overflow-y:auto}
-  #reviewCard .review-note,#reviewCard .meta,#reviewCard .review-actions{flex:none}
+  body[data-page="random"]{padding-top:16px;padding-bottom:16px}
+  body[data-page="random"] .wrap{max-width:1120px;height:calc(100dvh - 32px)}
+  body[data-page="random"] #app{height:100%}
+  #reviewCard{height:100%;padding:20px 24px}
 }
 @media(max-width:899px){
-  #reviewImg{width:100%;height:auto;max-height:60dvh;object-fit:contain}
+  body[data-page="random"]{padding-top:14px;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+  body[data-page="random"] .wrap{height:calc(100dvh - 100px - env(safe-area-inset-bottom))}
+  body[data-page="random"] #app{height:100%}
+  body[data-page="random"] header{display:none}
+  #reviewCard{height:100%;padding:16px}
+  #reviewCaption{max-height:9dvh}
+  #reviewAnnot{max-height:18dvh}
 }
 </style>
 </head>
@@ -427,7 +441,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261214.2220";
+const BUILD_VERSION="20261214.2230";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
