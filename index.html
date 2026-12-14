@@ -201,20 +201,47 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 .split-legend{font-size:12.5px;color:var(--ink2);display:flex;gap:8px 18px;flex-wrap:wrap}
 .stats-note{font-size:12px;color:var(--muted);line-height:1.75;margin-top:16px}
 
-/* 子页面标签 */
-.tabbar{position:sticky;top:max(8px,env(safe-area-inset-top));z-index:40;display:flex;gap:4px;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:999px;padding:4px;margin-bottom:18px;box-shadow:var(--shadow)}
-.tab-btn{flex:1;position:relative;background:transparent;color:var(--muted);border-radius:999px;padding:10px 4px;font-size:14.5px;font-weight:600;letter-spacing:.08em;white-space:nowrap}
+/* 侧边导航：桌面左侧栏 / 手机底部栏；首页=上传+随机一张 */
+.sidebar{position:fixed;z-index:40;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(12px)}
+.side-brand{display:flex;align-items:center;gap:12px;padding:2px 6px 20px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.side-seal{flex:none;width:42px;height:42px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(145deg,#c24534,var(--accent-deep));color:#fdf3e7;font-family:var(--serif);font-size:22px;font-weight:700;transform:rotate(-3deg);box-shadow:0 6px 16px -6px rgba(147,48,31,.65)}
+.side-name{font-family:var(--serif);font-size:17px;font-weight:700;letter-spacing:.12em;line-height:1.2}
+.side-sub{color:var(--muted);font-size:11.5px;margin-top:3px;letter-spacing:.04em}
+.side-nav{display:flex;flex-direction:column;gap:6px}
+.tab-btn{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;color:var(--ink2);border-radius:14px;padding:12px 14px;font-size:15px;font-weight:600;letter-spacing:.08em}
+.tab-btn:hover{background:var(--accent-soft)}
 .tab-btn.on{background:linear-gradient(145deg,#c24534,var(--accent-deep));color:#fdf3e7;box-shadow:0 6px 16px -6px rgba(147,48,31,.65)}
-.tab-badge{position:absolute;top:2px;right:calc(50% - 30px);min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--accent);color:#fff8ec;font-size:11px;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--card)}
+.tab-ico{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-family:var(--serif);font-size:15px;font-weight:700;border:1px solid var(--line);background:var(--card);color:var(--accent)}
+.tab-btn.on .tab-ico{background:rgba(253,243,231,.16);border-color:rgba(253,243,231,.45);color:#fdf3e7}
+.tab-text{display:flex;flex-direction:column;gap:1px;min-width:0}
+.tab-desc{font-size:11.5px;font-weight:400;letter-spacing:.04em;color:var(--muted)}
+.tab-btn.on .tab-desc{color:rgba(253,243,231,.75)}
+.tab-badge{position:absolute;top:8px;right:10px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--accent);color:#fff8ec;font-size:11px;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--card)}
 .tab-btn.on .tab-badge{background:#fdf3e7;color:var(--accent-deep);box-shadow:none}
 .tab-panel[hidden]{display:none!important}
+@media(min-width:900px){
+  body{padding-left:calc(216px + 32px);padding-right:32px}
+  .sidebar{left:0;top:0;bottom:0;width:216px;border-right:1px solid var(--line);padding:max(28px,env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));overflow-y:auto}
+  body:has(#app:not(.hidden)) header{display:none}
+}
+@media(max-width:899px){
+  body{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+  .sidebar{left:0;right:0;bottom:0;border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -8px 28px -14px rgba(84,66,40,.35)}
+  .side-brand{display:none}
+  .side-nav{flex-direction:row;gap:6px}
+  .tab-btn{flex:1;flex-direction:column;gap:3px;text-align:center;padding:7px 2px;border-radius:14px;font-size:13px;letter-spacing:.06em}
+  .tab-ico{width:26px;height:26px;font-size:13.5px;border-radius:7px}
+  .tab-desc{display:none}
+  .tab-badge{top:3px;right:calc(50% - 30px)}
+  body #toast{bottom:calc(88px + env(safe-area-inset-bottom))}
+  #updateBanner{bottom:calc(88px + env(safe-area-inset-bottom))}
+}
 .btn-danger{background:transparent;color:var(--accent);border:1px solid var(--accent);font-weight:600;letter-spacing:.08em;border-radius:999px}
 .btn-danger:hover{background:var(--accent-soft)}
 .review-actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
 #toast{position:fixed;left:50%;transform:translate(-50%,16px);bottom:calc(22px + env(safe-area-inset-bottom));z-index:70;background:var(--ink);color:var(--paper);border-radius:999px;padding:10px 12px 10px 20px;font-size:14px;display:flex;align-items:center;gap:12px;box-shadow:0 14px 36px -10px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:calc(100vw - 32px)}
 #toast.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
 #toast button{background:var(--accent);color:#fff8ec;border-radius:999px;padding:6px 14px;font-size:13.5px;font-weight:600}
-@media(max-width:640px){.tab-btn{font-size:13.5px;letter-spacing:.02em;padding:10px 2px}}
 </style>
 </head>
 <body>
@@ -237,13 +264,15 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 </div>
 
 <div id="app" class="hidden">
-  <nav class="tabbar" role="tablist" aria-label="子页面">
-    <button class="tab-btn" type="button" role="tab" data-tab="upload">上传<span class="tab-badge hidden" id="queueBadge"></span></button>
-    <button class="tab-btn" type="button" role="tab" data-tab="gallery">画廊</button>
-    <button class="tab-btn" type="button" role="tab" data-tab="random">随机一张</button>
-    <button class="tab-btn" type="button" role="tab" data-tab="stats">统计</button>
-  </nav>
-  <div class="card tab-panel" id="uploadCard" data-tab-panel="upload">
+  <aside class="sidebar">
+    <div class="side-brand"><div class="side-seal">图</div><div><div class="side-name">图片收件箱</div><div class="side-sub">留住好看</div></div></div>
+    <nav class="side-nav" role="tablist" aria-label="页面">
+      <button class="tab-btn" type="button" role="tab" data-tab="home"><span class="tab-ico">家</span><span class="tab-text">首页<span class="tab-desc">上传 · 随机一张</span></span><span class="tab-badge hidden" id="queueBadge"></span></button>
+      <button class="tab-btn" type="button" role="tab" data-tab="gallery"><span class="tab-ico">廊</span><span class="tab-text">画廊<span class="tab-desc">全部图片</span></span></button>
+      <button class="tab-btn" type="button" role="tab" data-tab="stats"><span class="tab-ico">计</span><span class="tab-text">统计<span class="tab-desc">提交与作者</span></span></button>
+    </nav>
+  </aside>
+  <div class="card tab-panel" id="uploadCard" data-tab-panel="home">
     <input type="url" id="urlInput" placeholder="粘贴图片链接，或推文 / 网页链接…也可以直接拖图片进来">
     <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-caption"><label for="captionInput">原文文字（自动抓取，可删改；没有也可以自己写）</label><textarea id="captionInput" rows="3" placeholder="推文 / 网页的文字会一起存下来…"></textarea></div><div class="pv-meta" id="previewMeta"></div></div>
     <div class="row">
@@ -272,7 +301,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
     </div>
   </div>
 
-  <div class="card tab-panel" id="reviewCard" data-tab-panel="random">
+  <div class="card tab-panel" id="reviewCard" data-tab-panel="home">
     <div class="review-label">随机一张</div>
     <img id="reviewImg" alt="" class="hidden">
     <div class="empty hidden" id="reviewEmpty">还没有图片，先存第一张吧。</div>
@@ -306,7 +335,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261214.2120";
+const BUILD_VERSION="20261214.2130";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -333,12 +362,14 @@ const blobCache={}; // path -> objectURL
 const $=id=>document.getElementById(id);
 const esc=s=>(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-/* ---------- 子页面标签：上传 / 画廊 / 随机一张 / 统计 ---------- */
-const TABS=["upload","gallery","random","stats"];
-let activeTab="upload",galleryDirty=true,reviewStarted=false;
-function tabFromHash(){const h=(location.hash||"").replace(/^#/,"");return TABS.includes(h)?h:null;}
+/* ---------- 侧边导航：首页（上传+随机一张）/ 画廊 / 统计 ---------- */
+const TABS=["home","gallery","stats"];
+const LEGACY_TABS={upload:"home",random:"home"};
+let activeTab="home",galleryDirty=true,reviewStarted=false;
+function normalizeTab(h){return TABS.includes(h)?h:(LEGACY_TABS[h]||null);}
+function tabFromHash(){return normalizeTab((location.hash||"").replace(/^#/,""));}
 function activateTab(name,opts={}){
-  if(!TABS.includes(name))name="upload";
+  name=normalizeTab(name)||"home";
   activeTab=name;
   document.querySelectorAll("[data-tab-panel]").forEach(el=>{el.hidden=el.dataset.tabPanel!==name;});
   document.querySelectorAll(".tab-btn").forEach(b=>{
@@ -349,12 +380,12 @@ function activateTab(name,opts={}){
   else if(opts.replace&&location.hash!=="#"+name)history.replaceState(null,"","#"+name);
   if(name==="gallery"&&galleryDirty&&typeof render==="function")render();
   if(name==="stats"&&typeof renderStats==="function")renderStats();
-  if(name==="random"&&!reviewStarted&&images.length){reviewStarted=true;shuffle();}
+  if(name==="home"&&!reviewStarted&&images.length){reviewStarted=true;shuffle();}
   if(opts.scroll)window.scrollTo({top:0,behavior:"smooth"});
 }
 document.querySelectorAll(".tab-btn").forEach(b=>b.addEventListener("click",()=>activateTab(b.dataset.tab,{push:true,scroll:true})));
 window.addEventListener("hashchange",()=>{const t=tabFromHash();if(t&&t!==activeTab)activateTab(t,{});});
-activateTab(tabFromHash()||localStorage.getItem("img_tab")||"upload",{replace:true});
+activateTab(tabFromHash()||normalizeTab(localStorage.getItem("img_tab"))||"home",{replace:true});
 function setStatus(msg,err){const el=$("status");el.textContent=msg||"";el.className=err?"err":"";}
 function b64encodeBytes(bytes){let bin="";for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(bin);}
 function b64encode(str){return b64encodeBytes(new TextEncoder().encode(str));}
@@ -530,7 +561,7 @@ function clearPendingFiles(){
   pendingFiles=[];
 }
 function addFiles(fileList){
-  if(activeTab!=="upload")activateTab("upload",{push:true});
+  if(activeTab!=="home")activateTab("home",{push:true});
   const files=[...fileList].filter(f=>f.type.startsWith("image/")||/\.(jpe?g|png|gif|webp|avif|bmp|svg|heic|heif)$/i.test(f.name||""));
   if(!files.length){setStatus("没有可上传的图片文件。",true);return;}
   // 与链接解析互斥：开始上传就清掉链接预览
@@ -578,7 +609,17 @@ window.addEventListener("drop",e=>{
 });
 document.addEventListener("paste",e=>{
   const files=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith("image/"));
-  if(!files.length)return; // 纯文本粘贴不拦截
+  if(!files.length){
+    // 在画廊/统计页粘贴链接：切回首页并填入解析
+    const t=(e.clipboardData?.getData("text")||"").trim();
+    const ae=document.activeElement;
+    const editing=ae&&(/INPUT|TEXTAREA/.test(ae.tagName)||ae.isContentEditable);
+    if(!editing&&/^https?:\/\/\S+$/.test(t)&&activeTab!=="home"){
+      e.preventDefault();activateTab("home",{push:true});
+      const u=$("urlInput");u.value=t;u.dispatchEvent(new Event("input",{bubbles:true}));u.focus();
+    }
+    return;
+  }
   e.preventDefault();
   addFiles(files.map((f,i)=>f.name&&f.name!=="image.png"?f:new File([f],`粘贴图片-${Date.now()}-${i+1}.png`,{type:f.type})));
 });
@@ -1208,7 +1249,7 @@ function requestDelete(id){
     if(pendingDelete===pd)pendingDelete=null;
     if(!images.some(x=>x.id===item.id))images.splice(Math.min(index,images.length),0,item);
     render();
-    if(activeTab==="random")showReview(item);
+    if(activeTab==="home")showReview(item);
     $("toast").classList.remove("show");
     setStatus("已撤销删除。");
   };
@@ -1249,7 +1290,7 @@ $("connectBtn").onclick=async()=>{
 function start(){
   $("setup").classList.add("hidden");
   $("app").classList.remove("hidden");
-  render();if(activeTab==="random"&&images.length){reviewStarted=true;shuffle();}else if(!images.length)showReview(null);restoreQueue();
+  render();if(activeTab==="home"&&images.length){reviewStarted=true;shuffle();}else if(!images.length)showReview(null);restoreQueue();
 }
 (async()=>{
   if(!token){$("setup").classList.remove("hidden");return;}
@@ -1263,7 +1304,7 @@ function start(){
 #backToTop{position:fixed;right:18px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:55;width:46px;height:46px;border:none;border-radius:12px;background:var(--accent,#b03a2e);color:#fff8ec;font-family:var(--serif,serif);font-size:19px;line-height:1;cursor:pointer;box-shadow:0 6px 18px -6px rgba(0,0,0,.45),inset 0 0 0 1.5px rgba(255,248,236,.55);opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .25s,transform .25s}
 #backToTop.show{opacity:.94;pointer-events:auto;transform:none}
 #backToTop:active{transform:scale(.94)}
-@media (max-width:640px){#backToTop{right:14px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:44px;height:44px}}
+@media (max-width:899px){#backToTop{right:14px;bottom:calc(88px + env(safe-area-inset-bottom,0px));width:44px;height:44px}}
 </style>
 <button id="backToTop" type="button" aria-label="回到顶部" title="回到顶部">↑</button>
 <script>
