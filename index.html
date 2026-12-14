@@ -90,6 +90,18 @@ button:disabled{opacity:.45;cursor:default}
 .pv-item.off{border-color:var(--line);opacity:.45}
 .pv-tools{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}
 .pv-tools button{padding:4px 10px;font-size:13px}
+.pv-caption{margin-top:12px}
+.pv-caption label{display:block;font-size:12.5px;color:var(--accent);letter-spacing:.18em;font-weight:600;margin-bottom:7px}
+.pv-caption textarea{font-family:var(--serif);font-size:15px;line-height:1.65;resize:vertical;min-height:64px}
+/* 原文文字 caption */
+.caption-text{font-family:var(--serif);font-size:15px;line-height:1.7;color:var(--ink2);white-space:pre-wrap;word-break:break-word;border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin-top:16px}
+.caption-details{margin-top:16px}
+.caption-details summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:600;letter-spacing:.1em;list-style:none}
+.caption-details summary::-webkit-details-marker{display:none}
+.caption-details summary::before{content:"▸ "}
+.caption-details[open] summary::before{content:"▾ "}
+.caption-details .caption-text{margin-top:8px;max-height:38vh;overflow-y:auto}
+.gitem .gcaption{font-family:var(--serif);font-size:13.5px;line-height:1.6;color:var(--ink2);white-space:pre-wrap;word-break:break-word;border-left:3px solid var(--accent);padding-left:9px;margin-bottom:7px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 /* random hero */
 #reviewCard{position:relative;overflow:hidden;padding:24px;box-shadow:var(--shadow-hero)}
 #reviewCard::after{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--accent),transparent 130%)}
@@ -131,6 +143,11 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 #lightbox img{max-width:100%;max-height:82vh;object-fit:contain;border-radius:8px}
 #lightbox .lb-meta{color:#cfc6b4;font-size:13px;margin-top:14px;text-align:center;line-height:1.7;max-width:640px}
 #lightbox .lb-meta a{color:#e8a08e}
+#lightbox .lb-caption-wrap{max-width:640px;width:100%}
+#lightbox .caption-text{color:#e6dcc8;border-left-color:#d96a55;text-align:left;max-height:24vh;overflow-y:auto;margin-top:14px}
+#lightbox .caption-details{margin-top:14px}
+#lightbox .caption-details summary{color:#e8a08e;text-align:left}
+#lightbox .caption-details .caption-text{margin-top:8px}
 #lightbox .lb-close{position:absolute;top:max(16px,env(safe-area-inset-top));right:18px;background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:8px 16px}
 /* drag & drop upload */
 #dropOverlay{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:rgba(43,32,24,.45);backdrop-filter:blur(3px);padding:24px}
@@ -147,7 +164,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
   <div class="seal">图</div>
   <div>
     <h1>图片收件箱</h1>
-    <div class="sub">粘贴链接、拖拽或上传，存下好看 · 图片文件存在你的私有仓库 image-data 里</div>
+    <div class="sub">粘贴链接、拖拽或上传，图片和原文文字一起存 · 存在你的私有仓库 image-data 里</div>
   </div>
 </header>
 
@@ -163,7 +180,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 <div id="app" class="hidden">
   <div class="card">
     <input type="url" id="urlInput" placeholder="粘贴图片链接，或推文 / 网页链接…也可以直接拖图片进来">
-    <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-meta" id="previewMeta"></div></div>
+    <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-caption"><label for="captionInput">原文文字（自动抓取，可删改；没有也可以自己写）</label><textarea id="captionInput" rows="3" placeholder="推文 / 网页的文字会一起存下来…"></textarea></div><div class="pv-meta" id="previewMeta"></div></div>
     <div class="row">
       <input type="text" id="noteInput" placeholder="为什么好看（可选）">
     </div>
@@ -183,6 +200,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
     <div class="review-label">随机一张</div>
     <img id="reviewImg" alt="" class="hidden">
     <div class="empty hidden" id="reviewEmpty">还没有图片，先存第一张吧。</div>
+    <div id="reviewCaption"></div>
     <div class="review-note" id="reviewNote"></div>
     <div class="meta" id="reviewMeta"></div>
     <div class="row"><button class="btn-ghost" id="shuffleBtn">换一张</button></div>
@@ -190,7 +208,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 
   <div class="card">
     <h2>全部图片 <span id="count"></span></h2>
-    <input type="search" id="searchInput" placeholder="搜索备注 / 出处…">
+    <input type="search" id="searchInput" placeholder="搜索原文文字 / 备注 / 出处…">
     <div id="gallery"></div>
     <div class="row">
       <button class="btn-ghost" id="exportBtn">导出清单</button>
@@ -205,11 +223,12 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 <div id="lightbox">
   <button class="lb-close" id="lbClose">关闭</button>
   <img id="lbImg" alt="">
+  <div class="lb-caption-wrap" id="lbCaption"></div>
   <div class="lb-meta" id="lbMeta"></div>
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261213.1635";
+const BUILD_VERSION="20261214.0754";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -299,11 +318,23 @@ function metaHTML(f){
   if(!f.file)h+=`<span class="remote-tag">仅存链接</span>`;
   return h;
 }
+/* 原文文字展示：短的直接显示，长的可折叠（open=true 时默认展开、可收起） */
+function captionBlock(text,open){
+  const t=(text||"").trim();
+  if(!t)return "";
+  if(t.length>300)return `<details class="caption-details"${open?" open":""}><summary>原文文字（${t.length} 字）</summary><div class="caption-text">${esc(t)}</div></details>`;
+  return `<div class="caption-text">${esc(t)}</div>`;
+}
 /* ---------- 链接解析 ---------- */
 const IMG_EXT=/\.(jpe?g|png|gif|webp|avif|bmp|svg)(\?|#|$)/i;
+function cleanPostText(t){
+  // 去掉推文末尾附带媒体的 t.co 短链，保留正文
+  return (t||"").replace(/(?:\s*https:\/\/t\.co\/\w+)+\s*$/,"").trim();
+}
 async function parseLink(url){
   const m=url.match(/(?:x\.com|twitter\.com)\/(?:#!\/)?(\w+)\/status(?:es)?\/(\d+)/);
   if(m){
+    let fallbackText="",fallbackSource="";
     for(const base of["https://api.fxtwitter.com/status/","https://api.vxtwitter.com/Twitter/status/"]){
       try{
         const r=await fetch(base+m[2]);if(!r.ok)continue;
@@ -311,24 +342,32 @@ async function parseLink(url){
         const media=(t.media?.all||t.media_extended||t.media?.photos||[]).filter(x=>x.type==="photo"||x.type==="image"||/\.(jpe?g|png|webp)/i.test(x.url||""));
         const urls=[...new Set(media.map(x=>x.url).filter(Boolean))];
         if(!urls.length&&(t.media?.photos||[]).length)urls.push(...t.media.photos.map(x=>x.url).filter(Boolean));
-        if(urls.length)return{imageUrl:urls[0],imageUrls:urls,source:(t.author?.name||t.user_name||"")+" @"+(t.author?.screen_name||t.user_screen_name||m[1]),url:"https://x.com/"+m[1]+"/status/"+m[2],text:t.text||""};
+        let text=cleanPostText(t.text||"");
+        const q=t.quote||t.quoted_tweet;
+        if(q&&q.text)text=(text?text+"\n\n":"")+"引用 "+(q.author?.name||q.user_name||"")+" @"+(q.author?.screen_name||q.user_screen_name||"")+"："+cleanPostText(q.text);
+        const source=((t.author?.name||t.user_name||"")+" @"+(t.author?.screen_name||t.user_screen_name||m[1])).trim();
+        if(text&&!fallbackText){fallbackText=text;fallbackSource=source;}
+        if(urls.length)return{imageUrl:urls[0],imageUrls:urls,source,url:"https://x.com/"+m[1]+"/status/"+m[2],text};
       }catch(e){}
     }
-    return{imageUrl:"",imageUrls:[],source:"@"+m[1],url:"https://x.com/"+m[1]+"/status/"+m[2],text:""};
+    return{imageUrl:"",imageUrls:[],source:fallbackSource||"@"+m[1],url:"https://x.com/"+m[1]+"/status/"+m[2],text:fallbackText};
   }
   if(IMG_EXT.test(url)||/pbs\.twimg\.com|images\.unsplash\.com|i\.imgur\.com/i.test(url)){
     let host="";try{host=new URL(url).hostname;}catch(e){}
     return{imageUrl:url,imageUrls:[url],source:host,url,text:""};
   }
-  // 普通网页：og:image
+  // 普通网页：og:image + og:title / og:description
   try{
     const r=await fetch("https://api.allorigins.win/raw?url="+encodeURIComponent(url));
     if(r.ok){
       const doc=new DOMParser().parseFromString(await r.text(),"text/html");
       const raw=[...doc.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"],meta[property="og:image:url"]')].map(e=>e.content).filter(Boolean);
       const urls=[...new Set(raw.map(u=>{try{return new URL(u,url).href;}catch(e){return u;}}))];
-      const title=doc.querySelector('meta[property="og:title"]')?.content||doc.title||"";
-      if(urls.length)return{imageUrl:urls[0],imageUrls:urls,source:new URL(url).hostname,url,text:title};
+      const meta=sel=>(doc.querySelector(sel)?.content||"").replace(/\s+/g," ").trim();
+      const title=meta('meta[property="og:title"]')||meta('meta[name="twitter:title"]')||(doc.title||"").trim();
+      const desc=meta('meta[property="og:description"]')||meta('meta[name="twitter:description"]')||meta('meta[name="description"]');
+      const text=[title,desc].filter((v,i,a)=>v&&a.indexOf(v)===i).join("\n");
+      if(urls.length||text)return{imageUrl:urls[0]||"",imageUrls:urls,source:new URL(url).hostname,url,text};
     }
   }catch(e){}
   return{imageUrl:"",imageUrls:[],source:"",url,text:""};
@@ -337,7 +376,7 @@ let pending=null,parsing=false;
 $("urlInput").addEventListener("input",async()=>{
   if(pendingFiles.length)clearPendingFiles();
   const v=$("urlInput").value.trim();
-  $("preview").style.display="none";pending=null;
+  $("preview").style.display="none";pending=null;$("captionInput").value="";
   if(!/^https?:\/\//.test(v))return;
   parsing=true;setStatus("正在解析链接…");
   const p=await parseLink(v);
@@ -345,12 +384,19 @@ $("urlInput").addEventListener("input",async()=>{
   if($("urlInput").value.trim()!==v)return;
   pending=p;
   const urls=p.imageUrls?.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);
+  $("captionInput").value=p.text||"";
   if(urls.length){
     renderPreview(urls);
     $("previewMeta").textContent=(p.source?p.source+" · ":"")+(urls.length>1?`共 ${urls.length} 张图，勾选要存的，点「存下」会把图片文件存进你的仓库。`:"已找到图片，点「存下」会把图片文件存进你的仓库。");
     $("preview").style.display="block";
     if(p.source&&!$("sourceInput").value)$("sourceInput").value=p.source;
-    setStatus("");
+    setStatus(p.text?"已抓到原文文字，可在上方删改，点「存下」会和图片一起存。":"");
+  }else if(p.text){
+    renderPreview([]);
+    $("previewMeta").textContent=(p.source?p.source+" · ":"")+"没找到图片，但抓到了原文文字，点「存下」会存下链接和文字。";
+    $("preview").style.display="block";
+    if(p.source&&!$("sourceInput").value)$("sourceInput").value=p.source;
+    setStatus("没找到图片，已抓到原文文字。");
   }else{
     setStatus("没能从这个链接里找到图片。可以换图片直链，或先存下链接本身。",true);
   }
@@ -386,6 +432,7 @@ function addFiles(fileList){
   const files=[...fileList].filter(f=>f.type.startsWith("image/")||/\.(jpe?g|png|gif|webp|avif|bmp|svg|heic|heif)$/i.test(f.name||""));
   if(!files.length){setStatus("没有可上传的图片文件。",true);return;}
   // 与链接解析互斥：开始上传就清掉链接预览
+  if(!pendingFiles.length)$("captionInput").value="";
   pending=null;$("urlInput").value="";
   for(const file of files)pendingFiles.push({file,url:URL.createObjectURL(file),name:file.name||"粘贴的图片"});
   renderFilePreview();
@@ -495,19 +542,35 @@ $("saveBtn").onclick=async()=>{
   if(parsing){setStatus("还在解析，稍等一下…");return;}
   const note=$("noteInput").value.trim(),source=$("sourceInput").value.trim();
   const p=pending&&pending.url?pending:await parseLink(rawUrl);
+  // 预览可见时以用户删改后的文字为准；没走预览（如只存链接）用自动抓取的
+  const caption=($("preview").style.display==="block"?$("captionInput").value:(p.text||"")).trim();
   const pageUrl=p.url||rawUrl;
   const allUrls=p.imageUrls?.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);
   let urls=allUrls.length?(document.querySelectorAll("#previewGrid input").length?selectedUrls():allUrls):[];
   if(allUrls.length&&!urls.length){setStatus("至少勾选一张图片。",true);return;}
   if(!allUrls.length)urls=[""]; // 没找到图：只存链接本身
   saving=true;$("saveBtn").disabled=true;
-  let saved=0,skipped=0,linkOnly=0,lastEntry=null;
+  let saved=0,skipped=0,linkOnly=0,filled=0,lastEntry=null;
   try{
     for(let i=0;i<urls.length;i++){
       const imgUrl=urls[i];
-      if(images.some(f=>f.url===pageUrl&&f.remote_url===imgUrl)){skipped++;continue;}
+      const existing=images.find(f=>f.url===pageUrl&&f.remote_url===imgUrl);
+      if(existing){
+        skipped++;
+        // 已存过但没文字：这次抓到了就补上
+        if(caption&&!existing.caption){
+          let did=false;
+          await persist("add caption",list=>{
+            const e=list.find(f=>f.url===pageUrl&&f.remote_url===imgUrl);
+            if(e&&!e.caption){e.caption=caption;did=true;return list;}
+            return null;
+          });
+          if(did)filled++;
+        }
+        continue;
+      }
       const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i;
-      const entry={id,note,source:source||p.source||"",url:pageUrl,remote_url:imgUrl,
+      const entry={id,note,caption,source:source||p.source||"",url:pageUrl,remote_url:imgUrl,
         file:"",created_at:new Date().toISOString(),review_count:0};
       if(imgUrl){
         setStatus(`下载图片中…（${i+1}/${urls.length}）`);
@@ -522,24 +585,32 @@ $("saveBtn").onclick=async()=>{
           blobCache[path]=URL.createObjectURL(blob);
         }catch(e){linkOnly++;}
       }else linkOnly++;
-      let duplicate=false;
+      let duplicate=false,filledThis=false;
       await persist("add image",list=>{
         if(list.some(f=>f.id===id))return list;
-        if(list.some(f=>f.url===entry.url&&f.remote_url===entry.remote_url)){duplicate=true;return null;}
+        const e=list.find(f=>f.url===entry.url&&f.remote_url===entry.remote_url);
+        if(e){
+          duplicate=true;
+          if(caption&&!e.caption){e.caption=caption;filledThis=true;return list;}
+          return null;
+        }
         list.push(entry);return list;
       });
-      if(duplicate)skipped++;else{saved++;lastEntry=entry;}
+      if(duplicate){skipped++;if(filledThis)filled++;}
+      else{saved++;lastEntry=entry;}
     }
+    if(saved||filled)render();
     if(saved){
-      $("urlInput").value="";$("noteInput").value="";$("sourceInput").value="";
+      $("urlInput").value="";$("noteInput").value="";$("sourceInput").value="";$("captionInput").value="";
       $("preview").style.display="none";$("previewGrid").innerHTML="";pending=null;
-      render();if(lastEntry)showReview(lastEntry);
+      if(lastEntry)showReview(lastEntry);
     }
     const parts=[];
     if(saved)parts.push(`存好了 ${saved} 张`);
     if(skipped)parts.push(`${skipped} 张已存过跳过`);
+    if(filled)parts.push(`${filled} 张已补上原文文字`);
     if(linkOnly)parts.push(`${linkOnly} 张只存了链接（图片下载受限）`);
-    setStatus(parts.join("，")+"。",!saved);
+    setStatus(parts.join("，")+"。",!saved&&!filled);
   }catch(e){setStatus(e.message,true);}
   saving=false;$("saveBtn").disabled=false;
 };
@@ -547,48 +618,69 @@ async function saveUploads(){
   const files=selectedFiles();
   if(!files.length){setStatus("至少勾选一张图片。",true);return;}
   const note=$("noteInput").value.trim(),source=$("sourceInput").value.trim();
+  const caption=$("captionInput").value.trim();
   saving=true;$("saveBtn").disabled=true;
-  let saved=0,skipped=0,lastEntry=null;
+  let saved=0,skipped=0,filled=0,lastEntry=null;
   try{
     for(let i=0;i<files.length;i++){
       const{file,name}=files[i];
       setStatus(`处理图片中…（${i+1}/${files.length}）`);
       const hash=await fileHash(file);
-      if(hash&&images.some(f=>f.hash===hash)){skipped++;continue;}
+      const existing=hash?images.find(f=>f.hash===hash):null;
+      if(existing){
+        skipped++;
+        if(caption&&!existing.caption){
+          let did=false;
+          await persist("add caption",list=>{
+            const e=list.find(f=>f.hash===hash);
+            if(e&&!e.caption){e.caption=caption;did=true;return list;}
+            return null;
+          });
+          if(did)filled++;
+        }
+        continue;
+      }
       const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i;
       const{blob,ext}=await compress(file);
       const path=`images/${id}.${ext}`;
       setStatus(`存入你的仓库中…（${i+1}/${files.length}）`);
       await gh("PUT",path,{message:"upload image "+id,
         content:b64encodeBytes(new Uint8Array(await blob.arrayBuffer()))});
-      const entry={id,note,source:source||"本地上传",url:"",remote_url:"",
+      const entry={id,note,caption,source:source||"本地上传",url:"",remote_url:"",
         file:path,hash,filename:name,created_at:new Date().toISOString(),review_count:0};
-      let duplicate=false;
+      let duplicate=false,filledThis=false;
       await persist("upload image",list=>{
         if(list.some(f=>f.id===id))return list;
-        if(hash&&list.some(f=>f.hash===hash)){duplicate=true;return null;}
+        const e=hash?list.find(f=>f.hash===hash):null;
+        if(e){
+          duplicate=true;
+          if(caption&&!e.caption){e.caption=caption;filledThis=true;return list;}
+          return null;
+        }
         list.push(entry);return list;
       });
-      if(duplicate)skipped++;
+      if(duplicate){skipped++;if(filledThis)filled++;}
       else{saved++;lastEntry=entry;blobCache[path]=URL.createObjectURL(blob);}
     }
+    if(saved||filled)render();
     if(saved){
       clearPendingFiles();
-      $("noteInput").value="";$("sourceInput").value="";
+      $("noteInput").value="";$("sourceInput").value="";$("captionInput").value="";
       $("preview").style.display="none";$("previewGrid").innerHTML="";
-      render();if(lastEntry)showReview(lastEntry);
+      if(lastEntry)showReview(lastEntry);
     }
     const parts=[];
     if(saved)parts.push(`存好了 ${saved} 张`);
     if(skipped)parts.push(`${skipped} 张已存过跳过`);
-    setStatus(parts.join("，")+"。",!saved);
+    if(filled)parts.push(`${filled} 张已补上原文文字`);
+    setStatus(parts.join("，")+"。",!saved&&!filled);
   }catch(e){setStatus(e.message,true);}
   saving=false;$("saveBtn").disabled=false;
 }
 /* ---------- 随机一张 ---------- */
 function showReview(f){
   if(!f){$("reviewImg").classList.add("hidden");$("reviewEmpty").classList.remove("hidden");
-    $("reviewNote").textContent="";$("reviewMeta").innerHTML="";return;}
+    $("reviewCaption").innerHTML="";$("reviewNote").textContent="";$("reviewMeta").innerHTML="";return;}
   reviewId=f.id;
   $("reviewEmpty").classList.add("hidden");
   const img=$("reviewImg");img.classList.remove("hidden");img.style.opacity="0";
@@ -596,6 +688,7 @@ function showReview(f){
   img.removeAttribute("src");
   hydrateImg(img,f);
   img.onclick=()=>openLightbox(f);
+  $("reviewCaption").innerHTML=captionBlock(f.caption,false);
   $("reviewNote").textContent=f.note?("—— "+f.note):"";
   $("reviewMeta").innerHTML=metaHTML(f);
 }
@@ -619,7 +712,7 @@ $("shuffleBtn").onclick=shuffle;
 /* ---------- 画廊 ---------- */
 function render(){
   const q=$("searchInput").value.trim().toLowerCase();
-  const items=[...images].reverse().filter(f=>!q||((f.note||"")+" "+(f.source||"")+" "+(f.url||"")).toLowerCase().includes(q));
+  const items=[...images].reverse().filter(f=>!q||((f.caption||"")+" "+(f.note||"")+" "+(f.source||"")+" "+(f.url||"")+" "+(f.filename||"")).toLowerCase().includes(q));
   $("count").textContent="· "+images.length+" 张";
   const g=$("gallery");
   if(!items.length){g.innerHTML='<div class="empty">没有匹配的图片</div>';return;}
@@ -628,6 +721,7 @@ function render(){
     const div=document.createElement("div");div.className="gitem";
     div.innerHTML=`<img alt="" loading="lazy">
       <div class="gbody">
+        ${f.caption?`<div class="gcaption">${esc(f.caption)}</div>`:""}
         ${f.note?`<div class="gnote">${esc(f.note)}</div>`:""}
         <div class="meta">${metaHTML(f)}</div>
         <div class="tools"><button class="btn-plain">删除</button></div>
@@ -660,7 +754,7 @@ async function delImage(id){
 $("searchInput").addEventListener("input",render);
 $("exportBtn").onclick=()=>{
   const md="# 图片收件箱\n\n"+[...images].reverse().map(f=>
-    `- ${fmtDate(f.created_at)}${f.note?" · "+f.note:""}${f.source?" · "+f.source:""}${f.url?" · [原文]("+f.url+")":""}${f.file?" · 文件 "+f.file:" · 仅链接"}`).join("\n")+"\n";
+    `- ${fmtDate(f.created_at)}${f.note?" · "+f.note:""}${f.source?" · "+f.source:""}${f.url?" · [原文]("+f.url+")":""}${f.file?" · 文件 "+f.file:" · 仅链接"}${f.caption?"\n"+f.caption.split("\n").map(l=>"  > "+l).join("\n"):""}`).join("\n")+"\n";
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([md],{type:"text/markdown"}));
   a.download="images.md";a.click();URL.revokeObjectURL(a.href);
@@ -669,6 +763,7 @@ $("exportBtn").onclick=()=>{
 async function openLightbox(f){
   const lb=$("lightbox");lb.classList.add("open");
   $("lbImg").removeAttribute("src");
+  $("lbCaption").innerHTML=captionBlock(f.caption,true);
   $("lbMeta").innerHTML=(f.note?esc(f.note)+"<br>":"")+metaHTML(f);
   hydrateImg($("lbImg"),f);
 }
