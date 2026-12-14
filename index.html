@@ -250,6 +250,32 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 #reviewImg.slide-next{animation:slideNext .32s ease both}
 #reviewImg.slide-prev{animation:slidePrev .32s ease both}
 @media(max-width:640px){.review-arrow{width:38px;height:38px}.review-arrow.prev{left:4px}.review-arrow.next{right:4px}}
+/* 批注 */
+.annot{margin-top:16px;border-top:1px dashed var(--line);padding-top:12px;text-align:left}
+.annot-title{font-size:12px;color:var(--accent);letter-spacing:.32em;font-weight:600;margin-bottom:10px}
+.annot-list{max-height:20dvh;overflow-y:auto}
+.annot-item{border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin-bottom:12px}
+.annot-text{font-family:var(--serif);font-size:14.5px;line-height:1.65;color:var(--ink2);white-space:pre-wrap;word-break:break-word}
+.annot-meta{font-size:11.5px;color:var(--muted);margin-top:4px;display:flex;gap:4px;align-items:center}
+.annot-meta button{padding:2px 7px;font-size:11.5px}
+.annot-empty{font-size:13px;color:var(--muted);font-family:var(--serif);margin-bottom:10px}
+.annot-form{display:flex;gap:8px;align-items:flex-end}
+.annot-form textarea{flex:1;min-height:42px;resize:vertical;font-size:14.5px;padding:10px 12px}
+.annot-form button{flex:none}
+.annot-edit{width:100%;min-height:64px;resize:vertical;font-size:14.5px}
+#lightbox{overflow-y:auto}
+#lightbox img{max-height:56dvh}
+.lb-annot-wrap{max-width:640px;width:100%;color:#ece2cf}
+.lb-annot-wrap .annot{border-top-color:rgba(243,234,217,.25)}
+.lb-annot-wrap .annot-text{color:#f0e7d4}
+.lb-annot-wrap .annot-meta{color:#a99c84}
+.lb-annot-wrap textarea{background:rgba(255,255,255,.06);border-color:rgba(243,234,217,.3);color:#f3ead9}
+.imm-annot{position:absolute;top:calc(max(14px,env(safe-area-inset-top)) + 52px);right:16px;z-index:4;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 150px);overflow-y:auto;background:rgba(22,18,14,.82);border:1px solid rgba(243,234,217,.25);border-radius:16px;padding:6px 18px 16px;backdrop-filter:blur(12px);color:#ece2cf}
+.imm-annot .annot{border-top:none}
+.imm-annot .annot-text{color:#f0e7d4}
+.imm-annot .annot-meta{color:#a99c84}
+.imm-annot textarea{background:rgba(255,255,255,.06);border-color:rgba(243,234,217,.3);color:#f3ead9}
+.imm-annot .annot-list{max-height:38dvh}
 /* 沉浸浏览 */
 #immersive{position:fixed;inset:0;z-index:84;background:#0d0b09;display:none;touch-action:pan-y}
 #immersive.open{display:block}
@@ -274,27 +300,21 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 .imm-meta{margin-top:10px;font-size:13px;color:#cbbfa8;display:flex;gap:8px 16px;flex-wrap:wrap}
 .imm-meta a{color:#e8a08e;text-decoration:none;font-weight:600}
 #toast{z-index:96}
-/* 首页左右两栏：左上传+队列，右随机一张撑满视口 */
-@media(min-width:1100px){
-  body[data-page="home"] .wrap{max-width:1260px}
-  .home-grid{display:grid;grid-template-columns:minmax(350px,420px) minmax(0,1fr);gap:18px;align-items:start}
-  .home-grid .card{margin-bottom:0}
-  #reviewCard{position:sticky;top:28px;height:calc(100dvh - 56px);display:flex;flex-direction:column}
+/* 首页上传居中；随机一张独立整页 */
+[data-tab-panel="home"]{max-width:760px;margin:0 auto}
+@media(min-width:900px){
+  body[data-page="random"] .wrap{max-width:1120px}
+  #reviewCard{height:calc(100dvh - 56px);display:flex;flex-direction:column;margin-bottom:0}
   #reviewCard .review-label{flex:none}
   .review-stage{flex:1;min-height:0;display:grid;place-items:center}
   #reviewImg{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
-  #reviewCaption{flex:none;max-height:16dvh;overflow-y:auto}
+  #reviewCaption{flex:none;max-height:14dvh;overflow-y:auto}
+  #reviewAnnot{flex:none;max-height:26dvh;overflow-y:auto}
   #reviewCard .review-note,#reviewCard .meta,#reviewCard .review-actions{flex:none}
-}
-@media(min-width:900px) and (max-width:1099px){
-  #reviewImg{max-height:62dvh;object-fit:contain}
 }
 @media(max-width:899px){
   #reviewImg{width:100%;height:auto;max-height:60dvh;object-fit:contain}
 }
-#toast{position:fixed;left:50%;transform:translate(-50%,16px);bottom:calc(22px + env(safe-area-inset-bottom));z-index:70;background:var(--ink);color:var(--paper);border-radius:999px;padding:10px 12px 10px 20px;font-size:14px;display:flex;align-items:center;gap:12px;box-shadow:0 14px 36px -10px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:calc(100vw - 32px)}
-#toast.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
-#toast button{background:var(--accent);color:#fff8ec;border-radius:999px;padding:6px 14px;font-size:13.5px;font-weight:600}
 </style>
 </head>
 <body>
@@ -320,12 +340,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
   <aside class="sidebar">
     <div class="side-brand"><div class="side-seal">图</div><div><div class="side-name">图片收件箱</div><div class="side-sub">留住好看</div></div></div>
     <nav class="side-nav" role="tablist" aria-label="页面">
-      <button class="tab-btn" type="button" role="tab" data-tab="home"><span class="tab-ico">家</span><span class="tab-text">首页<span class="tab-desc">上传 · 随机一张</span></span><span class="tab-badge hidden" id="queueBadge"></span></button>
+      <button class="tab-btn" type="button" role="tab" data-tab="home"><span class="tab-ico">家</span><span class="tab-text">首页<span class="tab-desc">上传 · 队列</span></span><span class="tab-badge hidden" id="queueBadge"></span></button>
+      <button class="tab-btn" type="button" role="tab" data-tab="random"><span class="tab-ico">随</span><span class="tab-text">随机一张<span class="tab-desc">沉浸回顾 · 批注</span></span></button>
       <button class="tab-btn" type="button" role="tab" data-tab="gallery"><span class="tab-ico">廊</span><span class="tab-text">画廊<span class="tab-desc">全部图片</span></span></button>
       <button class="tab-btn" type="button" role="tab" data-tab="stats"><span class="tab-ico">计</span><span class="tab-text">统计<span class="tab-desc">提交与作者</span></span></button>
     </nav>
   </aside>
-  <div class="home-grid tab-panel" data-tab-panel="home">
+  <div class="tab-panel" data-tab-panel="home">
   <div class="card" id="uploadCard">
     <input type="url" id="urlInput" placeholder="粘贴图片链接，或推文 / 网页链接…也可以直接拖图片进来">
     <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-caption"><label for="captionInput">原文文字（自动抓取，可删改；没有也可以自己写）</label><textarea id="captionInput" rows="3" placeholder="推文 / 网页的文字会一起存下来…"></textarea></div><div class="pv-meta" id="previewMeta"></div></div>
@@ -344,7 +365,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
     <div id="status"></div>
     <div id="queuePanel" class="hidden"><div class="queue-title">后台保存队列</div><div id="queueList"></div></div>
   </div>
-  <div class="card" id="reviewCard">
+  </div>
+  <div class="card tab-panel" id="reviewCard" data-tab-panel="random">
     <div class="review-label">随机一张</div>
     <div class="review-stage" id="reviewStage">
       <button class="review-arrow prev" id="reviewPrevBtn" type="button" aria-label="上一张" title="上一张（←）">‹</button>
@@ -355,10 +377,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
     <div id="reviewCaption"></div>
     <div class="review-note" id="reviewNote"></div>
     <div class="meta" id="reviewMeta"></div>
+    <div id="reviewAnnot"></div>
     <div class="review-actions"><button class="btn-ghost" id="shuffleBtn">换一张</button><button class="btn-ghost" id="immersiveBtn" type="button">沉浸浏览</button><button class="btn-danger hidden" id="reviewDeleteBtn" type="button">删除这张</button></div>
   </div>
-  </div>
-
   <div class="card tab-panel" id="galleryCard" data-tab-panel="gallery">
     <h2>全部图片 <span id="count"></span></h2>
     <input type="search" id="searchInput" placeholder="搜索原文文字 / 备注 / 出处…">
@@ -388,11 +409,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 <div id="immersive" role="dialog" aria-label="沉浸浏览">
   <img id="immersiveImg" alt="">
   <div class="imm-ui imm-top">
+    <button class="imm-btn" id="immAnnotBtn" type="button">批注</button>
     <button class="imm-btn" id="immDeleteBtn" type="button">删除这张</button>
     <button class="imm-btn" id="immExitBtn" type="button">退出 ✕</button>
   </div>
   <button class="imm-ui imm-arrow prev" id="immPrevBtn" type="button" aria-label="上一张">‹</button>
   <button class="imm-ui imm-arrow next" id="immNextBtn" type="button" aria-label="下一张">›</button>
+  <div class="imm-annot hidden" id="immAnnotPanel"></div>
   <div class="imm-ui imm-info"><div id="immCaption"></div><div class="imm-meta" id="immMeta"></div></div>
 </div>
 <div id="lightbox">
@@ -400,10 +423,11 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
   <img id="lbImg" alt="">
   <div class="lb-caption-wrap" id="lbCaption"></div>
   <div class="lb-meta" id="lbMeta"></div>
+  <div class="lb-annot-wrap" id="lbAnnot"></div>
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261214.2200";
+const BUILD_VERSION="20261214.2220";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -431,8 +455,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 /* ---------- 侧边导航：首页（上传+随机一张）/ 画廊 / 统计 ---------- */
-const TABS=["home","gallery","stats"];
-const LEGACY_TABS={upload:"home",random:"home"};
+const TABS=["home","random","gallery","stats"];
+const LEGACY_TABS={upload:"home"};
 let activeTab="home",galleryDirty=true,reviewStarted=false;
 function normalizeTab(h){return TABS.includes(h)?h:(LEGACY_TABS[h]||null);}
 function tabFromHash(){return normalizeTab((location.hash||"").replace(/^#/,""));}
@@ -448,7 +472,7 @@ function activateTab(name,opts={}){
   else if(opts.replace&&location.hash!=="#"+name)history.replaceState(null,"","#"+name);
   if(name==="gallery"&&galleryDirty&&typeof render==="function")render();
   if(name==="stats"&&typeof renderStats==="function")renderStats();
-  if(name==="home"&&!reviewStarted&&images.length){reviewStarted=true;shuffle();}
+  if(name==="random"&&!reviewStarted&&images.length){reviewStarted=true;shuffle();}
   if(opts.scroll)window.scrollTo({top:0,behavior:"smooth"});
 }
 document.querySelectorAll(".tab-btn").forEach(b=>b.addEventListener("click",()=>activateTab(b.dataset.tab,{push:true,scroll:true})));
@@ -1227,7 +1251,7 @@ function syncReviewArrows(){
 function showReview(f,dir){
   if(!f){reviewId=null;$("reviewImg").classList.add("hidden");$("reviewEmpty").classList.remove("hidden");
     $("reviewDeleteBtn").classList.add("hidden");syncReviewArrows();
-    $("reviewCaption").innerHTML="";$("reviewNote").textContent="";$("reviewMeta").innerHTML="";
+    $("reviewCaption").innerHTML="";$("reviewNote").textContent="";$("reviewMeta").innerHTML="";$("reviewAnnot").innerHTML="";
     if(immersiveOpen)closeImmersive();return;}
   $("reviewDeleteBtn").classList.remove("hidden");
   reviewId=f.id;
@@ -1244,6 +1268,7 @@ function showReview(f,dir){
   if(immersiveOpen)renderImmersive(f,dir);
   $("reviewNote").textContent=f.note?("—— "+f.note):"";
   $("reviewMeta").innerHTML=metaHTML(f);
+  renderAnnotInto($("reviewAnnot"),f);
 }
 function shuffle(){
   if(!images.length)return showReview(null);
@@ -1281,7 +1306,7 @@ function reviewStep(dir){
 $("reviewPrevBtn").onclick=()=>reviewStep(-1);
 $("reviewNextBtn").onclick=()=>reviewStep(1);
 document.addEventListener("keydown",e=>{
-  if(activeTab!=="home"||$("lightbox").classList.contains("open"))return;
+  if((activeTab!=="random"&&!immersiveOpen)||$("lightbox").classList.contains("open"))return;
   const ae=document.activeElement;
   if(ae&&(/INPUT|TEXTAREA|SELECT/.test(ae.tagName)||ae.isContentEditable))return;
   if(e.key==="ArrowLeft"){e.preventDefault();reviewStep(-1);}
@@ -1306,6 +1331,7 @@ function renderImmersive(f,dir){
   if(dir){void img.offsetWidth;img.classList.add(dir==="prev"?"slide-prev":"slide-next");}
   $("immCaption").innerHTML=captionBlock(f.caption,false);
   $("immMeta").innerHTML=(f.note?`<span>—— ${esc(f.note)}</span>`:"")+metaHTML(f);
+  if(!$("immAnnotPanel").classList.contains("hidden"))renderAnnotInto($("immAnnotPanel"),f);
   syncReviewArrows();
 }
 function immPoke(){
@@ -1328,6 +1354,7 @@ async function closeImmersive(){
   immersiveOpen=false;immWasFullscreen=false;
   clearTimeout(immIdleTimer);
   $("immersive").classList.remove("open","idle");
+  $("immAnnotPanel").classList.add("hidden");
   try{if(document.fullscreenElement)await document.exitFullscreen();}catch(e){}
 }
 $("immersiveBtn").onclick=openImmersive;
@@ -1335,6 +1362,12 @@ $("immExitBtn").onclick=closeImmersive;
 $("immPrevBtn").onclick=()=>{reviewStep(-1);immPoke();};
 $("immNextBtn").onclick=()=>{reviewStep(1);immPoke();};
 $("immDeleteBtn").onclick=()=>{if(reviewId){requestDelete(reviewId);immPoke();}};
+$("immAnnotBtn").onclick=()=>{
+  const panel=$("immAnnotPanel"),f=images.find(x=>x.id===reviewId);
+  panel.classList.toggle("hidden");
+  if(f&&!panel.classList.contains("hidden"))renderAnnotInto(panel,f);
+  immPoke();
+};
 $("immersive").addEventListener("mousemove",immPoke);
 $("immersive").addEventListener("click",e=>{
   if(e.target.closest("button,a,summary"))return;
@@ -1362,7 +1395,7 @@ function render(){
   if(activeTab!=="gallery"){galleryDirty=true;return;}
   galleryDirty=false;
   const q=$("searchInput").value.trim().toLowerCase();
-  const items=[...images].reverse().filter(f=>!q||((f.caption||"")+" "+(f.note||"")+" "+(f.source||"")+" "+(f.url||"")+" "+(f.filename||"")).toLowerCase().includes(q));
+  const items=[...images].reverse().filter(f=>!q||((f.caption||"")+" "+(f.note||"")+" "+(f.source||"")+" "+(f.url||"")+" "+(f.filename||"")+" "+(f.annotations||[]).map(a=>a.text).join(" ")).toLowerCase().includes(q));
   const g=$("gallery");
   if(!items.length){g.innerHTML='<div class="empty">没有匹配的图片</div>';return;}
   g.innerHTML="";
@@ -1372,6 +1405,7 @@ function render(){
       <div class="gbody">
         ${f.caption?`<div class="gcaption">${esc(f.caption)}</div>`:""}
         ${f.note?`<div class="gnote">${esc(f.note)}</div>`:""}
+        ${(f.annotations&&f.annotations.length)?`<div class="gnote" style="color:var(--accent)">批注 ${f.annotations.length} 条</div>`:""}
         <div class="meta">${metaHTML(f)}</div>
         <div class="tools"><button class="btn-plain">删除</button></div>
       </div>`;
@@ -1429,7 +1463,7 @@ function requestDelete(id){
     if(pendingDelete===pd)pendingDelete=null;
     if(!images.some(x=>x.id===item.id))images.splice(Math.min(index,images.length),0,item);
     render();
-    if(activeTab==="home"){
+    if(activeTab==="random"||immersiveOpen){
       if(!reviewHistory.includes(item.id)){reviewHistory=reviewHistory.slice(0,reviewPos+1);reviewHistory.push(item.id);reviewPos=reviewHistory.length-1;}
       else reviewPos=reviewHistory.indexOf(item.id);
       showReview(item,"prev");
@@ -1443,17 +1477,101 @@ $("reviewDeleteBtn").onclick=()=>{if(reviewId)requestDelete(reviewId);};
 $("searchInput").addEventListener("input",render);
 $("exportBtn").onclick=()=>{
   const md="# 图片收件箱\n\n"+[...images].reverse().map(f=>
-    `- ${fmtDate(f.created_at)}${f.note?" · "+f.note:""}${f.source?" · "+f.source:""}${f.url?" · [原文]("+f.url+")":""}${f.file?" · 文件 "+f.file:" · 仅链接"}${f.caption?"\n"+f.caption.split("\n").map(l=>"  > "+l).join("\n"):""}`).join("\n")+"\n";
+    `- ${fmtDate(f.created_at)}${f.note?" · "+f.note:""}${f.source?" · "+f.source:""}${f.url?" · [原文]("+f.url+")":""}${f.file?" · 文件 "+f.file:" · 仅链接"}${f.caption?"\n"+f.caption.split("\n").map(l=>"  > "+l).join("\n"):""}${(f.annotations&&f.annotations.length)?"\n"+f.annotations.map(a=>"  - 批注 "+fmtDate(a.created_at)+"："+a.text).join("\n"):""}`).join("\n")+"\n";
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([md],{type:"text/markdown"}));
   a.download="images.md";a.click();URL.revokeObjectURL(a.href);
 };
+
+/* ---------- 批注：多条、带日期、可编辑/删除，存 image-data ---------- */
+function annotOf(f){return Array.isArray(f.annotations)?f.annotations:[];}
+function applyAnnotOp(list,op){
+  const f=list.find(x=>x.id===op.imageId);if(!f)return null;
+  const anns=annotOf(f).map(a=>({...a}));
+  if(op.type==="add"){if(!anns.some(a=>a.id===op.ann.id))anns.push(op.ann);}
+  else if(op.type==="edit"){const a=anns.find(a=>a.id===op.ann.id);if(a){a.text=op.ann.text;a.updated_at=op.ann.updated_at;}}
+  else if(op.type==="delete"){const i=anns.findIndex(a=>a.id===op.ann.id);if(i>=0)anns.splice(i,1);}
+  f.annotations=anns;return list;
+}
+function queueAnnotOp(op){
+  try{
+    const q=JSON.parse(localStorage.getItem("img_annot_queue")||"[]");q.push(op);
+    localStorage.setItem("img_annot_queue",JSON.stringify(q));
+  }catch(e){}
+}
+async function flushAnnotQueue(){
+  let q=[];try{q=JSON.parse(localStorage.getItem("img_annot_queue")||"[]");}catch(e){}
+  for(const op of [...q]){
+    try{
+      await persist("annotation "+op.type,list=>applyAnnotOp(list,op));
+      q=q.filter(x=>x!==op);
+      try{localStorage.setItem("img_annot_queue",JSON.stringify(q));}catch(e){}
+    }catch(e){break;}
+  }
+  refreshAnnotUI();
+}
+window.addEventListener("online",flushAnnotQueue);
+function saveAnnotOp(op){
+  // 先本地生效，再串行写入；失败离线排队，联网/重开自动补写
+  applyAnnotOp(images,op);refreshAnnotUI();
+  persist("annotation "+op.type,list=>applyAnnotOp(list,op))
+    .then(()=>refreshAnnotUI())
+    .catch(()=>{queueAnnotOp(op);showToast("批注已先存在本机，联网后自动同步到仓库");});
+}
+function refreshAnnotUI(){
+  const rf=images.find(x=>x.id===reviewId);
+  if(rf)renderAnnotInto($("reviewAnnot"),rf);
+  if(lightboxId&&$("lightbox").classList.contains("open")){
+    const lf=images.find(x=>x.id===lightboxId);if(lf)renderAnnotInto($("lbAnnot"),lf);
+  }
+  if(immersiveOpen&&!$("immAnnotPanel").classList.contains("hidden")&&rf)renderAnnotInto($("immAnnotPanel"),rf);
+  if(activeTab==="gallery")render();else galleryDirty=true;
+}
+function renderAnnotInto(el,f){
+  if(!el||!f)return;
+  const anns=annotOf(f);
+  el.innerHTML=`<div class="annot"><div class="annot-title">批 注${anns.length?" · "+anns.length:""}</div>
+    ${anns.length?`<div class="annot-list">${anns.map(a=>`
+      <div class="annot-item" data-ann="${a.id}">
+        <div class="annot-text">${esc(a.text)}</div>
+        <div class="annot-meta"><span>${fmtDate(a.created_at)}${a.updated_at&&a.updated_at!==a.created_at?" · 改于 "+fmtDate(a.updated_at):""}</span>
+        <button class="btn-plain" type="button" data-act="edit">编辑</button>
+        <button class="btn-plain" type="button" data-act="del">删除</button></div>
+      </div>`).join("")}</div>`:'<div class="annot-empty">还没有批注，写下这张图让你想到的。</div>'}
+    <div class="annot-form"><textarea rows="2" placeholder="写一条批注…"></textarea><button class="btn-ghost" type="button" data-act="add">添加</button></div>
+  </div>`;
+  const ta=el.querySelector(".annot-form textarea");
+  el.querySelector('[data-act="add"]').onclick=()=>{
+    const text=ta.value.trim();if(!text)return;
+    const now=new Date().toISOString();
+    saveAnnotOp({type:"add",imageId:f.id,ann:{id:"a"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),text,created_at:now,updated_at:now}});
+  };
+  el.querySelectorAll(".annot-item").forEach(itemEl=>{
+    const annId=itemEl.dataset.ann;
+    itemEl.querySelector('[data-act="del"]').onclick=()=>saveAnnotOp({type:"delete",imageId:f.id,ann:{id:annId}});
+    itemEl.querySelector('[data-act="edit"]').onclick=()=>{
+      const a=annotOf(images.find(x=>x.id===f.id)||f).find(x=>x.id===annId);if(!a)return;
+      itemEl.innerHTML=`<textarea class="annot-edit">${esc(a.text)}</textarea>
+        <div class="annot-meta"><button class="btn-plain" type="button" data-act="save">保存</button>
+        <button class="btn-plain" type="button" data-act="cancel">取消</button></div>`;
+      const eta=itemEl.querySelector("textarea");eta.focus();
+      itemEl.querySelector('[data-act="save"]').onclick=()=>{
+        const text=eta.value.trim();if(!text)return;
+        saveAnnotOp({type:"edit",imageId:f.id,ann:{id:annId,text,updated_at:new Date().toISOString()}});
+      };
+      itemEl.querySelector('[data-act="cancel"]').onclick=()=>refreshAnnotUI();
+    };
+  });
+}
 /* ---------- 灯箱 ---------- */
+let lightboxId=null;
 async function openLightbox(f){
+  lightboxId=f.id;
   const lb=$("lightbox");lb.classList.add("open");
   $("lbImg").removeAttribute("src");
   $("lbCaption").innerHTML=captionBlock(f.caption,true);
   $("lbMeta").innerHTML=(f.note?esc(f.note)+"<br>":"")+metaHTML(f);
+  renderAnnotInto($("lbAnnot"),f);
   hydrateImg($("lbImg"),f);
 }
 $("lbClose").onclick=()=>$("lightbox").classList.remove("open");
@@ -1474,7 +1592,7 @@ $("connectBtn").onclick=async()=>{
 function start(){
   $("setup").classList.add("hidden");
   $("app").classList.remove("hidden");
-  render();if(activeTab==="home"&&images.length){reviewStarted=true;shuffle();}else if(!images.length)showReview(null);restoreQueue();
+  render();if(activeTab==="random"&&images.length){reviewStarted=true;shuffle();}else if(!images.length)showReview(null);restoreQueue();flushAnnotQueue();
 }
 (async()=>{
   if(!token){$("setup").classList.remove("hidden");return;}
