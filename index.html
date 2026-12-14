@@ -169,6 +169,37 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 .qbar{height:5px;border-radius:99px;background:var(--paper2);margin-top:8px;overflow:hidden}
 .qbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),#c96a4a);transition:width .35s ease}
 .qjob .qbtns{flex:none;display:flex;gap:2px}
+
+/* 统计 */
+.stats-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.stats-head h2{margin-bottom:0}
+.seg{display:flex;background:var(--paper2);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{padding:6px 15px;font-size:13px;border-radius:999px;background:transparent;color:var(--muted);font-weight:600;letter-spacing:.06em}
+.seg button.on{background:linear-gradient(145deg,#c24534,var(--accent-deep));color:#fdf3e7;box-shadow:0 4px 12px -4px rgba(147,48,31,.6)}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin:16px 0 4px}
+.stat-box{border:1px solid var(--line2);border-radius:14px;padding:12px;background:var(--card)}
+.stat-num{font-family:var(--serif);font-size:23px;font-weight:700;color:var(--accent);line-height:1.15;word-break:break-all}
+.stat-lab{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5}
+.stats h3{font-size:13px;letter-spacing:.18em;color:var(--accent);margin:22px 0 10px;font-weight:600}
+.bars{display:flex;align-items:flex-end;gap:3px;height:112px;border-bottom:1px solid var(--line);padding-top:16px}
+.bar-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.bar{width:100%;max-width:26px;background:linear-gradient(180deg,#c96a4a,var(--accent));border-radius:4px 4px 0 0;min-height:2px}
+.bar.zero{background:var(--line);height:2px!important}
+.bar-val{font-size:10.5px;color:var(--muted);margin-bottom:3px}
+.bar-labels{display:flex;gap:3px;margin-top:6px}
+.bar-labels span{flex:1;min-width:0;text-align:center;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.rank-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line2);font-size:13.5px}
+.rank-row:last-child{border-bottom:none}
+.rank-name{flex:0 1 44%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank-track{flex:1;height:8px;background:var(--paper2);border-radius:99px;overflow:hidden}
+.rank-fill{height:100%;background:linear-gradient(90deg,var(--accent),#c96a4a);border-radius:99px}
+.rank-num{flex:none;color:var(--muted);font-size:12.5px;min-width:76px;text-align:right}
+.split{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--paper2);margin:2px 0 8px}
+.split i{display:block;height:100%}
+.split .a{background:var(--accent)}
+.split .b{background:#c9a86a}
+.split-legend{font-size:12.5px;color:var(--ink2);display:flex;gap:8px 18px;flex-wrap:wrap}
+.stats-note{font-size:12px;color:var(--muted);line-height:1.75;margin-top:16px}
 </style>
 </head>
 <body>
@@ -220,6 +251,17 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
     <div class="row"><button class="btn-ghost" id="shuffleBtn">换一张</button></div>
   </div>
 
+  <div class="card stats" id="statsCard">
+    <div class="stats-head">
+      <h2>统计</h2>
+      <div class="seg" role="group" aria-label="统计范围">
+        <button type="button" data-stats-range="30" class="on">近30天</button>
+        <button type="button" data-stats-range="all">全部</button>
+      </div>
+    </div>
+    <div id="statsBody"></div>
+  </div>
+
   <div class="card">
     <h2>全部图片 <span id="count"></span></h2>
     <input type="search" id="searchInput" placeholder="搜索原文文字 / 备注 / 出处…">
@@ -242,7 +284,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261214.2027";
+const BUILD_VERSION="20261214.2048";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -560,6 +602,8 @@ function jobLabel(job){
   return job.payload.source||job.payload.parsedSource||job.payload.pageUrl||job.payload.rawUrl||"链接图片";
 }
 function enqueueJob(payload){
+  if(!payload.submittedAt)payload.submittedAt=new Date().toISOString();
+  if(!payload.batchId)payload.batchId="batch"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const job={id:"job"+Date.now().toString(36)+(jobSeq++),payload,status:"queued",
     done:0,total:payload.kind==="files"?payload.files.length:(payload.urls?payload.urls.length:0),
     message:"排队中",summary:"",error:"",cancelRequested:false,created:Date.now()};
@@ -760,7 +804,7 @@ async function runLinkJob(job){
       }
       const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i;
       const entry={id,note,caption,source:source||parsedSource||"",url:pageUrl,remote_url:imgUrl,
-        file:"",created_at:new Date().toISOString(),review_count:0};
+        file:"",created_at:new Date().toISOString(),submittedAt:job.payload.submittedAt||new Date().toISOString(),batchId:job.payload.batchId||job.id,review_count:0};
       if(imgUrl){
         job.message=`下载图片中…（${i+1}/${urls.length}）`;renderQueue();
         try{
@@ -770,7 +814,7 @@ async function runLinkJob(job){
           job.message=`存入你的仓库中…（${i+1}/${urls.length}）`;renderQueue();
           await gh("PUT",path,{message:"add image "+id,
             content:b64encodeBytes(new Uint8Array(await blob.arrayBuffer()))});
-          entry.file=path;
+          entry.file=path;entry.size=blob.size;
           blobCache[path]=URL.createObjectURL(blob);
         }catch(e){linkOnly++;}
       }else linkOnly++;
@@ -831,7 +875,7 @@ async function runFilesJob(job){
       await gh("PUT",path,{message:"upload image "+id,
         content:b64encodeBytes(new Uint8Array(await blob.arrayBuffer()))});
       const entry={id,note,caption,source:source||"本地上传",url:"",remote_url:"",
-        file:path,hash,filename:name,created_at:new Date().toISOString(),review_count:0};
+        file:path,hash,filename:name,size:blob.size,created_at:new Date().toISOString(),submittedAt:job.payload.submittedAt||new Date().toISOString(),batchId:job.payload.batchId||job.id,review_count:0};
       let duplicate=false,filledThis=false;
       await persist("upload image",list=>{
         if(list.some(f=>f.id===id))return list;
@@ -851,6 +895,166 @@ async function runFilesJob(job){
   job.summary=summary()||"没有需要存的。";
   if(lastEntry&&!job.cancelRequested)showReview(lastEntry);
 }
+
+/* ---------- 统计（只读派生自已有数据，不写数据、不阻塞保存） ---------- */
+let statsRange="30";
+document.querySelectorAll("[data-stats-range]").forEach(btn=>{
+  btn.onclick=()=>{
+    statsRange=btn.dataset.statsRange;
+    document.querySelectorAll("[data-stats-range]").forEach(b=>b.classList.toggle("on",b===btn));
+    renderStats();
+  };
+});
+function statsDate(item){
+  const t=item.submittedAt||item.created_at||item.createdAt;
+  const d=t?new Date(t):null;
+  return d&&!isNaN(d)?d:null;
+}
+function dayStart(d){const x=new Date(d);x.setHours(0,0,0,0);return x;}
+function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x;}
+function weekStart(d){const x=dayStart(d);const dow=(x.getDay()+6)%7;return addDays(x,-dow);} // 周一为一周之始
+/* 把一组日期分桶：近30天按天，全部按周（跨度超过两年时按月，避免柱子挤成一条线） */
+function bucketSeries(dates){
+  const today=dayStart(new Date());
+  let start,stepDays,unit,fmt;
+  if(statsRange==="30"){
+    start=addDays(today,-29);stepDays=1;unit="天";
+    fmt=d=>(d.getMonth()+1)+"/"+d.getDate();
+  }else{
+    const earliest=dates.length?new Date(Math.min(...dates.map(d=>d.getTime()))):today;
+    const spanWeeks=Math.floor((weekStart(today)-weekStart(earliest))/(7*864e5))+1;
+    if(spanWeeks>104){
+      start=new Date(earliest.getFullYear(),earliest.getMonth(),1);stepDays=0;unit="月";
+      fmt=d=>d.getFullYear()+"/"+(d.getMonth()+1);
+    }else{
+      start=weekStart(earliest);stepDays=7;unit="周";
+      fmt=d=>(d.getMonth()+1)+"/"+d.getDate();
+    }
+  }
+  const buckets=[];
+  if(stepDays===0){
+    for(let cur=new Date(start);cur<=today;cur=new Date(cur.getFullYear(),cur.getMonth()+1,1))
+      buckets.push({start:new Date(cur),label:fmt(cur),count:0});
+  }else{
+    for(let cur=new Date(start);cur<=today;cur=addDays(cur,stepDays))
+      buckets.push({start:new Date(cur),label:fmt(cur),count:0});
+  }
+  if(!buckets.length)buckets.push({start:today,label:fmt(today),count:0});
+  for(const d of dates){
+    const t=dayStart(d);
+    let idx;
+    if(stepDays===0)idx=(t.getFullYear()-start.getFullYear())*12+(t.getMonth()-start.getMonth());
+    else idx=Math.floor((t-start)/(stepDays*864e5));
+    if(idx>=0&&idx<buckets.length)buckets[idx].count++;
+  }
+  return{buckets,unit};
+}
+function barsHTML(series){
+  const max=Math.max(1,...series.buckets.map(b=>b.count));
+  const n=series.buckets.length;
+  const labelEvery=n<=14?1:Math.ceil(n/8);
+  const cols=series.buckets.map(b=>
+    `<div class="bar-col" title="${b.label} 起这一${series.unit}：${b.count}"><div class="bar-val">${b.count||""}</div><div class="bar${b.count?"":" zero"}" style="height:${Math.max(2,Math.round(b.count/max*82))}px"></div></div>`).join("");
+  const labels=series.buckets.map((b,i)=>
+    `<span>${(i%labelEvery===0||i===n-1)?esc(b.label):""}</span>`).join("");
+  return `<div class="bars">${cols}</div><div class="bar-labels">${labels}</div>`;
+}
+function rankHTML(rows,suffix){
+  if(!rows.length)return `<div class="empty">暂无数据</div>`;
+  const max=Math.max(1,...rows.map(r=>r.count));
+  return rows.map(r=>
+    `<div class="rank-row"><div class="rank-name" title="${esc(r.name)}">${esc(r.name)}</div><div class="rank-track"><div class="rank-fill" style="width:${Math.round(r.count/max*100)}%"></div></div><div class="rank-num">${r.count} ${suffix}${r.extra?" · "+esc(r.extra):""}</div></div>`).join("");
+}
+function splitHTML(aCount,bCount,aLabel,bLabel){
+  const total=aCount+bCount;
+  const pa=total?Math.round(aCount/total*100):0,pb=total?100-pa:0;
+  return `<div class="split"><i class="a" style="width:${pa}%"></i><i class="b" style="width:${pb}%"></i></div>
+    <div class="split-legend"><span>■ ${aLabel} ${aCount}（${pa}%）</span><span>■ ${bLabel} ${bCount}（${pb}%）</span></div>`;
+}
+function statGridHTML(boxes){
+  return `<div class="stat-grid">`+boxes.map(b=>
+    `<div class="stat-box"><div class="stat-num">${esc(String(b[0]))}</div><div class="stat-lab">${esc(b[1])}</div></div>`).join("")+"</div>";
+}
+function topCounts(items,keyFn,limit){
+  const map=new Map();
+  for(const it of items){
+    const k=keyFn(it);
+    if(!map.has(k))map.set(k,{name:k,count:0,items:[]});
+    const e=map.get(k);e.count++;e.items.push(it);
+  }
+  return[...map.values()].sort((a,b)=>b.count-a.count).slice(0,limit||8);
+}
+
+/* 一次提交 = 一批图片。新数据有 batchId；历史数据按同一链接合并，
+   本地上传（无链接）按同一分钟合并——是近似值，界面上有说明。 */
+function imageSubmissions(){
+  const map=new Map();
+  for(const f of images){
+    const d=statsDate(f);
+    const key=f.batchId?"b:"+f.batchId
+      :f.url?"u:"+f.url
+      :d?"m:"+Math.floor(d.getTime()/60000)
+      :"i:"+f.id;
+    if(!map.has(key))map.set(key,{key,date:d,count:0,items:[]});
+    const s=map.get(key);
+    s.count++;s.items.push(f);
+    if(d&&(!s.date||d<s.date))s.date=d;
+  }
+  return[...map.values()];
+}
+function authorKey(f){
+  const s=(f.source||"").trim();
+  if(!s)return "（未标注出处）";
+  return s;
+}
+function fmtBytes(n){
+  if(n<1024)return n+" B";
+  if(n<1024*1024)return (n/1024).toFixed(1)+" KB";
+  if(n<1024*1024*1024)return (n/1024/1024).toFixed(1)+" MB";
+  return (n/1024/1024/1024).toFixed(2)+" GB";
+}
+function renderStats(){
+  const body=$("statsBody");if(!body)return;
+  if(!images.length){body.innerHTML='<div class="empty">存下第一张图片后，这里会出现统计。</div>';return;}
+  const subs=imageSubmissions();
+  const dated=images.map(statsDate).filter(Boolean);
+  const noDate=images.length-dated.length;
+  const since30=addDays(dayStart(new Date()),-29);
+  const recent30=dated.filter(d=>d>=since30).length;
+  const sizes=subs.map(s=>s.count);
+  const avg=sizes.length?(sizes.reduce((a,b)=>a+b,0)/sizes.length):0;
+  const maxBatch=sizes.length?Math.max(...sizes):0;
+  const withCaption=images.filter(f=>(f.caption||"").trim()).length;
+  const captionPct=Math.round(withCaption/images.length*100);
+  const authors=topCounts(images,authorKey,8).map(a=>({
+    name:a.name,count:a.count,
+    extra:new Set(a.items.map(f=>f.batchId||f.url||f.id)).size+" 次提交"}));
+  const topAuthor=authors.length?authors[0].name:"—";
+  const dist=[1,2,3,4].map(n=>({name:"每批 "+n+" 张",count:sizes.filter(s=>s===n).length}))
+    .concat([{name:"每批 5 张以上",count:sizes.filter(s=>s>=5).length}])
+    .filter(r=>r.count>0);
+  const knownSize=images.filter(f=>typeof f.size==="number"&&f.size>0);
+  const sizeBytes=knownSize.reduce((a,f)=>a+f.size,0);
+  const subSeries=bucketSeries(subs.map(s=>s.date).filter(Boolean));
+  body.innerHTML=
+    statGridHTML([
+      [images.length,"图片总数"],
+      [subs.length,"提交次数（批）"],
+      [recent30,"近30天新增图片"],
+      [avg.toFixed(1)+" 张","平均每批（最多 "+maxBatch+" 张）"],
+      [captionPct+"%","带原文文字（"+withCaption+"/"+images.length+"）"],
+      [topAuthor,"解析最多的作者 / 出处"],
+    ])+
+    `<h3>提交次数 · ${statsRange==="30"?"近30天按天":"全部按"+subSeries.unit}</h3>`+barsHTML(subSeries)+
+    `<h3>解析最多的作者 / 出处</h3>`+rankHTML(authors,"张")+
+    `<h3>每批图片数分布</h3>`+rankHTML(dist,"批")+
+    `<h3>原文文字覆盖</h3>`+splitHTML(withCaption,images.length-withCaption,"有原文文字","没有")+
+    `<h3>存储占用</h3>`+(knownSize.length
+      ?`<div class="split-legend"><span>已记录大小的 ${knownSize.length} 张共 ${fmtBytes(sizeBytes)}${knownSize.length<images.length?"；其余 "+(images.length-knownSize.length)+" 张是旧数据，未记录大小，不做估算":""}</span></div>`
+      :`<div class="split-legend"><span>旧图片未记录文件大小，无法统计实际占用；从本版起新存的图片会记录大小，之后这里会显示。</span></div>`)+
+    `<div class="stats-note">说明：历史图片没有批次标记，提交次数按同一链接合并计算（本地上传按同一分钟合并），是近似值；从本版起每次提交都会记录批次和提交时间。${noDate?"另有 "+noDate+" 张没有时间记录，未计入时间图表。":""}</div>`;
+}
+
 /* ---------- 随机一张 ---------- */
 function showReview(f){
   if(!f){$("reviewImg").classList.add("hidden");$("reviewEmpty").classList.remove("hidden");
@@ -885,6 +1089,7 @@ function shuffle(){
 $("shuffleBtn").onclick=shuffle;
 /* ---------- 画廊 ---------- */
 function render(){
+  renderStats();
   const q=$("searchInput").value.trim().toLowerCase();
   const items=[...images].reverse().filter(f=>!q||((f.caption||"")+" "+(f.note||"")+" "+(f.source||"")+" "+(f.url||"")+" "+(f.filename||"")).toLowerCase().includes(q));
   $("count").textContent="· "+images.length+" 张";
