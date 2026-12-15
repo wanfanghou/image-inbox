@@ -645,7 +645,7 @@ button:active{transform:scale(.955)}
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.2300";
+const BUILD_VERSION="20261215.2400";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -1006,6 +1006,68 @@ async function parsePinterest(url){
   }
   return{imageUrl:"",imageUrls:[],source:"Pinterest",url:pageUrl,text:""};
 }
+
+/* Instagram：/p/<code>/、/reel/<code>/。主路线 Jina 抓 embed 页 HTML，内嵌 JSON 含轮播每张
+   display_url/is_video、caption、owner；代理抓 embed、oEmbed 缩略图兜底（实测 oEmbed 无需 token）。
+   img_index=N 时默认只选第 N 张。Reel/视频只存封面并标注。 */
+function parseIgHtml(html,code,imgIndex){
+  const t=html.replace(/\\\\\//g,"/").replace(/\\"/g,'"').replace(/\\\//g,"/");
+  const nodes=[...t.matchAll(/"node":\{"id":"\d+","shortcode":"([^"]+)","is_video":(true|false),"display_url":"([^"]+)"/g)]
+    .map(m=>({code:m[1],video:m[2]==="true",url:m[3].replace(/\\u0026/g,"&")}));
+  let urls=[...new Map(nodes.map(n=>[n.url.split("?")[0],n])).values()];
+  let isVideo=nodes.length?nodes.every(n=>n.video):/"is_video":true/.test(t);
+  if(!urls.length){
+    const og=html.match(/property="og:image" content="([^"]+)"/)||html.match(/class="EmbeddedMediaImage"[^>]*src="([^"]+)"/);
+    if(og)urls=[{code,video:isVideo,url:og[1].replace(/&amp;/g,"&")}];
+  }
+  if(!urls.length)return null;
+  const capM=t.match(/"edge_media_to_caption":\{"edges":\[\{"node":\{"text":"((?:[^"\\]|\\.)*)"/);
+  let caption="";try{caption=capM?JSON.parse('"'+capM[1]+'"'):"";if(/\\[nu]/.test(caption))caption=JSON.parse('"'+caption.replace(/"/g,'\\"')+'"');}catch(e){caption=capM?capM[1]:"";}
+  const own=t.match(/"owner":\{"id":"\d+","username":"([^"]+)"/);
+  const author=own?own[1]:"";
+  const anyVideo=urls.some(n=>n.video);
+  const text=[caption.trim(),anyVideo?"（视频/Reel，仅存封面，点原文看视频）":""].filter(Boolean).join("\n");
+  const imgUrls=urls.map(n=>n.url);
+  return{imageUrl:imgUrls[0],imageUrls:imgUrls,source:author?"Instagram @"+author:"Instagram",
+    url:"https://www.instagram.com/p/"+code+"/",text,
+    selectIndex:(imgIndex&&imgIndex>=1&&imgIndex<=imgUrls.length)?imgIndex-1:null};
+}
+async function parseInstagram(url){
+  const m=url.match(/instagram\.com\/(?:p|reel|reels|tv)\/([\w-]+)/i);
+  const code=m?m[1]:"";
+  const im=url.match(/[?&]img_index=(\d+)/);
+  const imgIndex=im?parseInt(im[1],10):null;
+  const pageUrl="https://www.instagram.com/p/"+code+"/";
+  const embedUrl=pageUrl+"embed/";
+  for(let round=0;round<3;round++){
+   if(round)await new Promise(r=>setTimeout(r,2500*round));
+   try{
+    const r=await fetchWithTimeout("https://r.jina.ai/"+embedUrl,{headers:{"X-Return-Format":"html"}},25000);
+    if(r.ok){const p=parseIgHtml(await r.text(),code,imgIndex);if(p)return p;}
+   }catch(e){}
+  }
+  for(const proxy of["https://api.allorigins.win/raw?url=","https://api.codetabs.com/v1/proxy?quest=","https://corsproxy.io/?url="]){
+   try{
+    const r=await fetchWithTimeout(proxy+encodeURIComponent(embedUrl),null,20000);
+    if(r.ok){const p=parseIgHtml(await r.text(),code,imgIndex);if(p)return p;}
+   }catch(e){}
+  }
+  // oEmbed 兜底：只有封面缩略图（640），去掉尺寸参数尽量拿大图
+  const oe="https://www.instagram.com/api/v1/oembed/?url="+encodeURIComponent(pageUrl);
+  for(const proxy of["https://api.allorigins.win/raw?url=","https://api.codetabs.com/v1/proxy?quest=","https://corsproxy.io/?url="]){
+   try{
+    const r=await fetchWithTimeout(proxy+encodeURIComponent(oe),null,15000);
+    if(!r.ok)continue;
+    const d=await r.json();
+    if(d&&d.thumbnail_url){
+      const img=d.thumbnail_url.replace(/([?&]stp=)dst-jpg_e35_p\d+x\d+/,"$1dst-jpg_e35");
+      return{imageUrl:img,imageUrls:[img],source:d.author_name?"Instagram @"+d.author_name:"Instagram",
+        url:pageUrl,text:(d.title||"").trim(),selectIndex:null};
+    }
+   }catch(e){}
+  }
+  return{imageUrl:"",imageUrls:[],source:"Instagram",url:pageUrl,text:"",selectIndex:null};
+}
 async function parseLink(url){
   const m=url.match(/(?:x\.com|twitter\.com)\/(?:#!\/)?(\w+)\/status(?:es)?\/(\d+)/);
   if(m){
@@ -1032,6 +1094,7 @@ async function parseLink(url){
     return{imageUrl:"",imageUrls:[],source:fallbackSource||"@"+m[1],url:"https://x.com/"+m[1]+"/status/"+m[2],text:fallbackText};
   }
   if(/(?:^|\/\/)(?:www\.)?pin\.it\/|pinterest\.[a-z.]+\/pin\/\d+/i.test(url))return parsePinterest(url);
+  if(/instagram\.com\/(?:p|reel|reels|tv)\/[\w-]+/i.test(url))return parseInstagram(url);
   if(IMG_EXT.test(url)||/pbs\.twimg\.com|images\.unsplash\.com|i\.imgur\.com/i.test(url)){
     let host="";try{host=new URL(url).hostname;}catch(e){}
     return{imageUrl:url,imageUrls:[url],source:host,url,text:""};
@@ -1068,7 +1131,7 @@ $("urlInput").addEventListener("input",async()=>{
   const urls=p.imageUrls?.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);
   $("captionInput").value=p.text||"";
   if(urls.length){
-    renderPreview(urls);
+    renderPreview(urls,p.selectIndex);
     $("previewMeta").textContent=(p.source?p.source+" · ":"")+(urls.length>1?`共 ${urls.length} 张图，勾选要存的，点「存下」会把图片文件存进你的仓库。`:"已找到图片，点「存下」会把图片文件存进你的仓库。");
     $("preview").style.display="block";
     if(p.source&&!$("sourceInput").value)$("sourceInput").value=p.source;
@@ -1083,15 +1146,16 @@ $("urlInput").addEventListener("input",async()=>{
     setStatus("没能从这个链接里找到图片。可以换图片直链，或先存下链接本身。",true);
   }
 });
-function renderPreview(urls){
+function renderPreview(urls,selectIndex){
   const g=$("previewGrid");g.innerHTML="";
-  for(const u of urls){
-    const label=document.createElement("label");label.className="pv-item";
-    label.innerHTML=`<input type="checkbox" checked data-url="${esc(u)}"><img alt="" loading="lazy" src="${esc(u)}">`;
+  urls.forEach((u,idx)=>{
+    const on=(selectIndex===null||selectIndex===undefined)?true:idx===selectIndex;
+    const label=document.createElement("label");label.className="pv-item"+(on?"":" off");
+    label.innerHTML=`<input type="checkbox"${on?" checked":""} data-url="${esc(u)}"><img alt="" loading="lazy" src="${esc(u)}">`;
     const cb=label.querySelector("input");
     cb.onchange=()=>{label.classList.toggle("off",!cb.checked);updatePreviewCount();};
     g.appendChild(label);
-  }
+  });
   $("previewTools").classList.toggle("hidden",urls.length<2);
   updatePreviewCount();
 }
@@ -1466,7 +1530,7 @@ async function runLinkJob(job){
     parsedSource=p.source||"";
     if(caption===null||caption===undefined)caption=(p.text||"").trim();
     const allUrls=p.imageUrls?.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);
-    urls=allUrls.length?allUrls:[""];
+    urls=allUrls.length?((p.selectIndex!==null&&p.selectIndex!==undefined&&allUrls[p.selectIndex])?[allUrls[p.selectIndex]]:allUrls):[""];
     job.payload.pageUrl=pageUrl;job.payload.urls=urls;job.payload.caption=caption;job.payload.parsedSource=parsedSource;
     idbPut(job).catch(()=>{});
   }
@@ -1497,7 +1561,7 @@ async function runLinkJob(job){
         }else noImage++;
         job.done=i+1;job.summary=summary();render();renderQueue();continue;
       }
-      const existing=images.find(f=>f.url===pageUrl&&f.remote_url===imgUrl);
+      const _fn=(imgUrl.split("?")[0].split("/").pop()||"");const existing=images.find(f=>f.url===pageUrl&&(f.remote_url===imgUrl||(_fn&&(f.remote_url||"").split("?")[0].split("/").pop()===_fn)));
       if(existing&&needsRepair(existing)){
         job.message=`补下载中…（${i+1}/${urls.length}）`;renderQueue();
         const r=await repairImage(existing);
@@ -1509,7 +1573,7 @@ async function runLinkJob(job){
         if((caption&&!existing.caption)||existing.deletedAt||(category&&categoryOf(existing)!==category)){
           let did=false,wasDeleted=!!existing.deletedAt;
           await persist("restore image",list=>{
-            const e=list.find(f=>f.url===pageUrl&&f.remote_url===imgUrl);
+            const e=list.find(f=>f.url===pageUrl&&(f.remote_url===imgUrl||(_fn&&(f.remote_url||"").split("?")[0].split("/").pop()===_fn)));
             if(e&&(e.deletedAt||(caption&&!e.caption)||(category&&(e.category||"")!==category))){delete e.deletedAt;if(caption&&!e.caption)e.caption=caption;if(category)e.category=category;did=true;return list;}
             return null;
           });
@@ -1532,7 +1596,7 @@ async function runLinkJob(job){
       let duplicate=false,filledThis=false,mergedFile=false;
       await persist("add image",list=>{
         if(list.some(f=>f.id===id))return list;
-        const e=list.find(f=>f.url===entry.url&&f.remote_url===entry.remote_url);
+        const _efn=(entry.remote_url.split("?")[0].split("/").pop()||"");const e=list.find(f=>f.url===entry.url&&(f.remote_url===entry.remote_url||(_efn&&(f.remote_url||"").split("?")[0].split("/").pop()===_efn)));
         if(e){
           duplicate=true;
           let changed=false;
