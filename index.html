@@ -620,7 +620,7 @@ button:active{transform:scale(.955)}
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.1900";
+const BUILD_VERSION="20261215.2000";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -884,6 +884,71 @@ function cleanPostText(t){
   // 去掉推文末尾附带媒体的 t.co 短链，保留正文
   return (t||"").replace(/(?:\s*https:\/\/t\.co\/\w+)+\s*$/,"").trim();
 }
+/* Pinterest：pin.it 短链 / pinterest.com/pin/<id>。Jina 抓 HTML 为主路线（实测可得 og + __PWS_DATA__），
+   代理抓原页、oEmbed 为兜底。原图从 og:image 的哈希路径在 PWS 里找 orig，找不到就用 736x 大图。 */
+function pinOriginalFrom(html,ogImage){
+  const hash=(ogImage||"").match(/i\.pinimg\.com\/[^/]+\/((?:[0-9a-f]{2}\/){3}[0-9a-f]{32}\.\w+)/i);
+  if(hash&&html){
+    const re=new RegExp('"orig":\\{[^}]*"url":"(https://i\\.pinimg\\.com/originals/'+hash[1].replace(/\.\w+$/,"")+'\\.\\w+)"');
+    const mm=html.match(re);if(mm)return mm[1];
+  }
+  return ogImage||"";
+}
+function parsePinHtml(html,inputUrl,inputPinId){
+  const doc=new DOMParser().parseFromString(html,"text/html");
+  const meta=sel=>(doc.querySelector(sel)?.content||"").replace(/\s+/g," ").trim();
+  const ogImage=meta('meta[property="og:image"]')||meta('meta[name="twitter:image:src"]');
+  if(!ogImage)return null;
+  let pinId=inputPinId||"";
+  if(!pinId){const cm=html.match(/"current_url":"https?:\/\/[^"]*\/pin\/(\d+)\//)||html.match(/"full_path":"\/pin\/(\d+)\//);if(cm)pinId=cm[1];}
+  const title=meta('meta[property="og:title"]');
+  let desc=meta('meta[property="og:description"]');
+  if(/Find \(.*\) your own Pins on Pinterest|Find \(og gem\)|dine egne pins/i.test(desc))desc="";
+  desc=desc.replace(/^\d{1,2}\.\s*\w+\.?\s*\d{4}\s*—\s*/,"").trim();
+  let author="";const am=html.match(/"pinner":\{[^}]*"username":"([^"]+)"/);if(am)author=am[1];
+  const isVideo=/"video_list"|v\.pinimg\.com\/videos|property="og:video/.test(html);
+  const text=[title,desc,isVideo?"（视频 Pin，仅存封面，点原文看视频）":""].filter((v,i,a)=>v&&a.indexOf(v)===i).join("\n");
+  const img=pinOriginalFrom(html,ogImage);
+  return{imageUrl:img,imageUrls:[img],source:author?"Pinterest @"+author:"Pinterest",
+    url:pinId?"https://www.pinterest.com/pin/"+pinId+"/":inputUrl,text};
+}
+async function parsePinterest(url){
+  const idm=url.match(/pinterest\.[a-z.]+\/pin\/(\d+)/i);
+  const pinId=idm?idm[1]:"";
+  const pageUrl=pinId?"https://www.pinterest.com/pin/"+pinId+"/":url;
+  // 主路线：Jina 抓 HTML（pin.it 短链由它跟随重定向）
+  for(let round=0;round<2;round++){
+   if(round)await new Promise(r=>setTimeout(r,2000));
+   try{
+    const r=await fetchWithTimeout("https://r.jina.ai/"+pageUrl,{headers:{"X-Return-Format":"html"}},25000);
+    if(r.ok){const p=parsePinHtml(await r.text(),url,pinId);if(p)return p;}
+   }catch(e){}
+  }
+  // 兜底：CORS 代理抓原页
+  for(const proxy of["https://api.allorigins.win/raw?url=","https://api.codetabs.com/v1/proxy?quest=","https://corsproxy.io/?url="]){
+   try{
+    const r=await fetchWithTimeout(proxy+encodeURIComponent(pageUrl),null,20000);
+    if(r.ok){const p=parsePinHtml(await r.text(),url,pinId);if(p)return p;}
+   }catch(e){}
+  }
+  // 兜底：oEmbed（需 pin id，经代理拿缩略图后升大图）
+  if(pinId){
+   const oe="https://www.pinterest.com/oembed.json?url="+encodeURIComponent(pageUrl);
+   for(const proxy of["https://api.allorigins.win/raw?url=","https://api.codetabs.com/v1/proxy?quest=","https://corsproxy.io/?url="]){
+    try{
+     const r=await fetchWithTimeout(proxy+encodeURIComponent(oe),null,15000);
+     if(!r.ok)continue;
+     const d=await r.json();
+     if(d&&d.thumbnail_url){
+       const img=d.thumbnail_url.replace(/i\.pinimg\.com\/\d+x\d*\//,"i.pinimg.com/736x/");
+       return{imageUrl:img,imageUrls:[img],source:d.author_name?"Pinterest @"+d.author_name:"Pinterest",
+         url:pageUrl,text:(d.title||"").trim()};
+     }
+    }catch(e){}
+   }
+  }
+  return{imageUrl:"",imageUrls:[],source:"Pinterest",url:pageUrl,text:""};
+}
 async function parseLink(url){
   const m=url.match(/(?:x\.com|twitter\.com)\/(?:#!\/)?(\w+)\/status(?:es)?\/(\d+)/);
   if(m){
@@ -909,6 +974,7 @@ async function parseLink(url){
     }
     return{imageUrl:"",imageUrls:[],source:fallbackSource||"@"+m[1],url:"https://x.com/"+m[1]+"/status/"+m[2],text:fallbackText};
   }
+  if(/(?:^|\/\/)(?:www\.)?pin\.it\/|pinterest\.[a-z.]+\/pin\/\d+/i.test(url))return parsePinterest(url);
   if(IMG_EXT.test(url)||/pbs\.twimg\.com|images\.unsplash\.com|i\.imgur\.com/i.test(url)){
     let host="";try{host=new URL(url).hostname;}catch(e){}
     return{imageUrl:url,imageUrls:[url],source:host,url,text:""};
