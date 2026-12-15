@@ -550,6 +550,74 @@ button:active{transform:scale(.955)}
 @media(min-width:900px) and (max-width:1100px){
   #reviewCard{grid-template-columns:minmax(0,1fr) 300px;column-gap:20px}
 }
+
+/* ===== 首页上传区重排（2026-12-15）：上传是主角，存下按钮常驻可见 ===== */
+#uploadCard{padding:20px}
+.drop-zone{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+  width:100%;min-height:196px;padding:30px 20px;text-align:center;cursor:pointer;
+  border:2px dashed color-mix(in srgb,var(--accent) 55%,transparent);border-radius:20px;
+  background:
+    radial-gradient(420px 200px at 50% 0%,var(--accent-glow),transparent 70%),
+    color-mix(in srgb,var(--accent) 5%,var(--card));
+  color:var(--ink);transition:border-color .18s,background .18s,transform .18s var(--spring),box-shadow .18s;
+}
+.drop-zone:hover,.drop-zone:focus-visible{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-glow);outline:none}
+.drop-zone.dragging{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--card));transform:scale(1.012)}
+.drop-zone:active{transform:scale(.992)}
+.drop-ico{
+  width:58px;height:58px;border-radius:50%;display:grid;place-items:center;margin-bottom:3px;
+  background:linear-gradient(145deg,#b44a38,var(--accent-deep));color:#fdf3e7;
+  box-shadow:0 10px 22px -9px rgba(147,48,31,.75),inset 0 1px 0 rgba(255,255,255,.25);
+}
+.drop-ico svg{width:27px;height:27px}
+.drop-title{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:.1em;line-height:1.25}
+.drop-sub{font-size:13.5px;color:var(--ink2);letter-spacing:.03em;line-height:1.6}
+.drop-sub b{color:var(--accent)}
+.drop-pick{
+  margin-top:7px;padding:9px 22px;border-radius:999px;font-size:14px;font-weight:700;letter-spacing:.1em;
+  background:var(--accent-soft);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);
+}
+.or-divider{display:flex;align-items:center;gap:14px;margin:18px 2px 12px;color:var(--muted);font-size:12.5px;letter-spacing:.32em;font-weight:600}
+.or-divider::before,.or-divider::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent)}
+#urlInput{padding:17px 18px;font-size:17px;border-radius:16px;border-width:1.5px}
+#urlInput::placeholder{color:var(--muted)}
+/* 解析预览限高内滚，永不把存下按钮挤出视口 */
+#preview{max-height:min(52dvh,540px);overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 2px 2px;scrollbar-width:thin}
+#preview .pv-caption textarea{max-height:118px}
+/* 次要项折叠：分类 / 为什么好看 / 出处 */
+.composer-more{margin-top:14px;border:1px solid var(--line2);border-radius:16px;padding:0 16px;background:color-mix(in srgb,var(--paper) 45%,transparent)}
+.composer-more summary{
+  cursor:pointer;list-style:none;padding:13px 2px;font-size:13.5px;font-weight:600;color:var(--ink2);letter-spacing:.06em;
+  display:flex;align-items:center;gap:8px;
+}
+.composer-more summary::-webkit-details-marker{display:none}
+.composer-more summary::before{content:"▸";color:var(--accent);font-size:12px;transition:transform .2s}
+.composer-more[open] summary::before{transform:rotate(90deg)}
+.composer-more .cat-label{margin-top:2px}
+.composer-more .row:last-child{margin-bottom:16px}
+/* 存下栏：sticky 常驻卡片底部，解析/滚动时始终可见可点 */
+.save-bar{
+  position:sticky;bottom:14px;z-index:20;
+  display:flex;align-items:center;gap:14px;margin-top:16px;padding:10px 10px 10px 18px;
+  border-radius:18px;border:1px solid var(--glass-line);
+  background:var(--glass-strong);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+  box-shadow:0 16px 38px -16px rgba(60,40,20,.45);
+}
+.save-hint{flex:1;min-width:0;font-size:12.5px;color:var(--muted);line-height:1.55}
+#saveBtn{flex:none;min-width:176px;padding:16px 34px;font-size:17px;font-weight:700;border-radius:14px}
+@media(max-width:899px){
+  #uploadCard{padding:16px}
+  .drop-zone{min-height:168px;padding:24px 16px}
+  .drop-title{font-size:21px}
+  .drop-ico{width:52px;height:52px}
+  #urlInput{padding:16px;font-size:16px}
+  #preview{max-height:46dvh}
+  /* 手机：存下栏固定在底部胶囊导航上方，按钮占满 */
+  .save-bar{bottom:calc(92px + env(safe-area-inset-bottom));padding:8px}
+  .save-hint{display:none}
+  #saveBtn{flex:1;min-width:0;padding:16px;font-size:17px}
+}
 </style>
 </head>
 <body>
@@ -586,23 +654,32 @@ button:active{transform:scale(.955)}
   </aside>
   <div class="tab-panel" data-tab-panel="home">
   <div class="card" id="uploadCard">
-    <input type="url" id="urlInput" placeholder="粘贴图片链接，或推文 / 网页链接…也可以直接拖图片进来">
+    <button class="drop-zone" id="uploadBtn" type="button" aria-label="上传图片：拖图片到这里，或点击选择">
+      <span class="drop-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg></span>
+      <span class="drop-title">拖图片到这里</span>
+      <span class="drop-sub">或点击选择 · 复制图片后 <b>Ctrl/⌘+V</b> 粘贴 · 支持多张</span>
+      <span class="drop-pick">选择图片</span>
+    </button>
+    <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
+    <div class="or-divider">或粘贴链接</div>
+    <input type="url" id="urlInput" placeholder="图片 / 推文 / 网页 / Pinterest / Instagram 链接…">
     <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-caption"><label for="captionInput">原文文字（自动抓取，可删改；没有也可以自己写）</label><textarea id="captionInput" rows="3" placeholder="推文 / 网页的文字会一起存下来…"></textarea></div><div class="pv-meta" id="previewMeta"></div></div>
-    <div class="cat-label">分类（可选，默认未分类）</div>
-    <div class="cat-chips" id="composerCatChips"></div>
-    <div class="row">
-      <input type="text" id="noteInput" placeholder="为什么好看（可选）">
-    </div>
-    <div class="row">
-      <input type="text" id="sourceInput" placeholder="出处（可选）">
-      <button class="btn-primary" id="saveBtn">存下</button>
-    </div>
-    <div class="upload-row">
-      <button class="btn-upload" id="uploadBtn" type="button">上传图片</button>
-      <span class="upload-hint">或把图片拖到页面上、复制图片后 Ctrl/⌘+V 粘贴</span>
-      <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
-    </div>
+    <details class="composer-more" id="composerMore">
+      <summary><span id="composerMoreSummary">分类 · 为什么好看 · 出处（可选）</span></summary>
+      <div class="cat-label">分类（可选，默认未分类）</div>
+      <div class="cat-chips" id="composerCatChips"></div>
+      <div class="row">
+        <input type="text" id="noteInput" placeholder="为什么好看（可选）">
+      </div>
+      <div class="row">
+        <input type="text" id="sourceInput" placeholder="出处（可选）">
+      </div>
+    </details>
     <div id="status"></div>
+    <div class="save-bar">
+      <span class="save-hint">选好图片或贴上链接，点「存下」进后台队列，可马上存下一张</span>
+      <button class="btn-primary" id="saveBtn" type="button">存下</button>
+    </div>
     <div id="queuePanel" class="hidden"><div class="queue-head"><div class="queue-title">后台保存队列</div><button class="btn-plain hidden" id="repairAllBtn" type="button">全部重新解析</button></div><div id="queueList"></div></div>
   </div>
   </div>
@@ -719,7 +796,7 @@ button:active{transform:scale(.955)}
 </script>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.2800";
+const BUILD_VERSION="20261215.2900";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -1307,17 +1384,17 @@ $("uploadBtn").onclick=()=>$("fileInput").click();
 $("fileInput").addEventListener("change",e=>{addFiles(e.target.files);e.target.value="";});
 window.addEventListener("dragenter",e=>{
   if(![...(e.dataTransfer?.types||[])].includes("Files"))return;
-  e.preventDefault();dragDepth++;$("dropOverlay").classList.add("open");
+  e.preventDefault();dragDepth++;$("dropOverlay").classList.add("open");$("uploadBtn")?.classList.add("dragging");
 });
 window.addEventListener("dragover",e=>{
   if([...(e.dataTransfer?.types||[])].includes("Files"))e.preventDefault();
 });
 window.addEventListener("dragleave",e=>{
-  if(--dragDepth<=0){dragDepth=0;$("dropOverlay").classList.remove("open");}
+  if(--dragDepth<=0){dragDepth=0;$("dropOverlay").classList.remove("open");$("uploadBtn")?.classList.remove("dragging");}
 });
 window.addEventListener("drop",e=>{
   if(![...(e.dataTransfer?.types||[])].includes("Files"))return;
-  e.preventDefault();dragDepth=0;$("dropOverlay").classList.remove("open");
+  e.preventDefault();dragDepth=0;$("dropOverlay").classList.remove("open");$("uploadBtn")?.classList.remove("dragging");
   if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files);
 });
 document.addEventListener("paste",e=>{
@@ -2434,6 +2511,8 @@ function chipsHTML(current,opts){
   return h;
 }
 function renderCatUI(){
+  const cms=$("composerMoreSummary");
+  if(cms)cms.textContent=(composerCategory?`分类：${composerCategory}`:"分类")+" · 为什么好看 · 出处（可选）";
   const cc=$("composerCatChips");
   if(cc){cc.innerHTML=chipsHTML(composerCategory,{counts:false,custom:true});
     cc.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{
