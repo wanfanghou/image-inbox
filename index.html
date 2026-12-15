@@ -193,6 +193,10 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 .qbar{height:5px;border-radius:99px;background:var(--paper2);margin-top:8px;overflow:hidden}
 .qbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),#c96a4a);transition:width .35s ease}
 .qjob .qbtns{flex:none;display:flex;gap:2px}
+.qlink{font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qlink a{color:var(--accent);text-decoration:none}
+.relink{display:flex;gap:6px;margin-top:8px}
+.relink input{flex:1;min-width:0;padding:7px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--card);color:var(--ink);font-size:13px}
 
 /* 统计 */
 .stats-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
@@ -616,7 +620,7 @@ button:active{transform:scale(.955)}
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.1700";
+const BUILD_VERSION="20261215.1800";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -863,7 +867,8 @@ function metaHTML(f){
   if(f.category)h+=`<span class="cat-badge">${esc(f.category)}</span>`;
   if(f.source)h+=`<span>${esc(f.source)}</span>`;
   if(f.url)h+=`<a href="${esc(f.url)}" target="_blank" rel="noopener">原文 ↗</a>`;
-  if(!f.file)h+=`<span class="remote-tag">${f.remote_url?"仅存链接 · 待补下载":"无图片地址 · 待重新解析"}</span>`;
+  if(f.originalUrl&&f.originalUrl!==f.url)h+=`<a href="${esc(f.originalUrl)}" target="_blank" rel="noopener">原始链接 ↗</a>`;
+  if(!f.file)h+=`<span class="remote-tag">${f.remote_url?"仅存链接 · 待补下载":(f.url||f.originalUrl)?"无图片地址 · 待重新解析":"原始链接已丢失，需重新粘贴"}</span>`;
   return h;
 }
 /* 原文文字展示：短的直接显示，长的可折叠（open=true 时默认展开、可收起） */
@@ -883,13 +888,16 @@ async function parseLink(url){
   const m=url.match(/(?:x\.com|twitter\.com)\/(?:#!\/)?(\w+)\/status(?:es)?\/(\d+)/);
   if(m){
     let fallbackText="",fallbackSource="";
-    for(const base of["https://api.fxtwitter.com/status/","https://api.vxtwitter.com/Twitter/status/"]){
+    for(let round=0;round<3;round++){
+     if(round)await new Promise(r=>setTimeout(r,1500*round));
+     for(const base of["https://api.fxtwitter.com/status/","https://api.vxtwitter.com/Twitter/status/"]){
       try{
         const r=await fetchWithTimeout(base+m[2],null,12000);if(!r.ok)continue;
         const d=await r.json();const t=d.tweet||d;
         const media=(t.media?.all||t.media_extended||t.media?.photos||[]).filter(x=>x.type==="photo"||x.type==="image"||/\.(jpe?g|png|webp)/i.test(x.url||""));
         const urls=[...new Set(media.map(x=>x.url).filter(Boolean))];
         if(!urls.length&&(t.media?.photos||[]).length)urls.push(...t.media.photos.map(x=>x.url).filter(Boolean));
+        if(!urls.length&&Array.isArray(t.mediaURLs))urls.push(...t.mediaURLs.filter(u=>/\.(jpe?g|png|webp)/i.test(u)));
         let text=cleanPostText(t.text||"");
         const q=t.quote||t.quoted_tweet;
         if(q&&q.text)text=(text?text+"\n\n":"")+"引用 "+(q.author?.name||q.user_name||"")+" @"+(q.author?.screen_name||q.user_screen_name||"")+"："+cleanPostText(q.text);
@@ -897,6 +905,7 @@ async function parseLink(url){
         if(text&&!fallbackText){fallbackText=text;fallbackSource=source;}
         if(urls.length)return{imageUrl:urls[0],imageUrls:urls,source,url:"https://x.com/"+m[1]+"/status/"+m[2],text};
       }catch(e){}
+     }
     }
     return{imageUrl:"",imageUrls:[],source:fallbackSource||"@"+m[1],url:"https://x.com/"+m[1]+"/status/"+m[2],text:fallbackText};
   }
@@ -1127,6 +1136,22 @@ function jobLabel(job){
   }
   return job.payload.source||job.payload.parsedSource||job.payload.pageUrl||job.payload.rawUrl||"链接图片";
 }
+/* 链接类任务双保险持久化：IndexedDB 之外再存一份 localStorage，
+   提交瞬间原始链接就落盘，刷新/卡死/IDB 失败都不丢；完成/移除后清除。 */
+function lsBackupJobs(){
+  try{return JSON.parse(localStorage.getItem("img_queue_backup")||"[]");}catch(e){return [];}
+}
+function lsBackupPut(job){
+  if(job.payload.kind==="files")return;
+  try{
+    const rows=lsBackupJobs().filter(r=>r.id!==job.id);
+    rows.push({id:job.id,payload:job.payload,created:job.created});
+    localStorage.setItem("img_queue_backup",JSON.stringify(rows));
+  }catch(e){}
+}
+function lsBackupDelete(id){
+  try{localStorage.setItem("img_queue_backup",JSON.stringify(lsBackupJobs().filter(r=>r.id!==id)));}catch(e){}
+}
 function enqueueJob(payload){
   if(!payload.submittedAt)payload.submittedAt=new Date().toISOString();
   if(!payload.batchId)payload.batchId="batch"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -1134,6 +1159,7 @@ function enqueueJob(payload){
     done:0,total:payload.kind==="files"?payload.files.length:payload.kind==="repair"?payload.ids.length:(payload.urls?payload.urls.length:0),
     message:"排队中",summary:"",error:"",cancelRequested:false,created:Date.now()};
   jobs.push(job);
+  lsBackupPut(job);
   idbPut(job).catch(()=>{});
   renderQueue();
   setStatus("已加入后台队列，可以继续粘贴或上传下一批。");
@@ -1154,12 +1180,12 @@ async function processQueue(){
         else await runLinkJob(job);
         if(job.cancelRequested){job.status="cancelled";job.message="已停止（已存的保留）"+(job.summary?" · "+job.summary:"");}
         else{job.status="done";job.message=job.summary||"存好了。";}
-        idbDelete(job.id).catch(()=>{});
+        idbDelete(job.id).catch(()=>{});lsBackupDelete(job.id);
         setTimeout(()=>{const i=jobs.indexOf(job);if(i>=0&&job.status==="done"){jobs.splice(i,1);renderQueue();}},25000);
       }catch(e){
         job.status="failed";job.error=e.message||String(e);
         job.message="失败："+job.error+(job.summary?"（已完成部分："+job.summary+"）":"");
-        idbPut(job).catch(()=>{});
+        lsBackupPut(job);idbPut(job).catch(()=>{});
       }
       renderQueue();
     }
@@ -1170,7 +1196,7 @@ function renderQueue(){
   const pendingJobs=jobs.filter(j=>j.status==="queued"||j.status==="processing").length;
   const badge=$("queueBadge");
   if(badge){badge.textContent=pendingJobs;badge.classList.toggle("hidden",!pendingJobs);}
-  const repairN=typeof needsRepair==="function"?activeImages().filter(needsRepair).length:0;
+  const repairN=typeof needsRepair==="function"?activeImages().filter(f=>needsRepair(f)&&!linkLost(f)).length:0;
   const rab=$("repairAllBtn");
   if(rab){rab.classList.toggle("hidden",!repairN);rab.textContent=`全部重新解析（${repairN} 张待补）`;}
   if(!jobs.length&&!repairN){panel.classList.add("hidden");list.innerHTML="";return;}
@@ -1188,8 +1214,10 @@ function renderQueue(){
       btns=(pendingN?`<button class="btn-plain" data-qact="reparse" data-qid="${job.id}">重新解析</button>`:"")
         +`<button class="btn-plain" data-qact="dismiss" data-qid="${job.id}">移除</button>`;
     }
+    const qlink=job.payload.kind==="link"?(job.payload.rawUrl||job.payload.pageUrl||""):"";
     return `<div class="qjob ${job.status}"><div class="qmain">
       <div class="qlabel">${esc(jobLabel(job))}</div>
+      ${qlink?`<div class="qlink"><a href="${esc(qlink)}" target="_blank" rel="noopener">${esc(qlink)}</a></div>`:""}
       <div class="qstatus">${icon[job.status]}${prog} · ${esc(job.message)}</div>
       <div class="qbar"><i style="width:${pct}%"></i></div></div>
       <div class="qbtns">${btns}</div></div>`;
@@ -1201,7 +1229,7 @@ $("queueList").addEventListener("click",e=>{
   const act=btn.dataset.qact;
   if(act==="cancel"){
     if(job.status==="queued"){
-      jobs.splice(jobs.indexOf(job),1);idbDelete(job.id).catch(()=>{});
+      jobs.splice(jobs.indexOf(job),1);idbDelete(job.id).catch(()=>{});lsBackupDelete(job.id);
     }else if(job.status==="processing"){job.cancelRequested=true;job.message="正在停止（当前这张处理完即停）…";}
   }else if(act==="reparse"){
     const ids=activeImages().filter(f=>f.url===job.payload.pageUrl&&needsRepair(f)).map(f=>f.id);
@@ -1209,13 +1237,13 @@ $("queueList").addEventListener("click",e=>{
   }else if(act==="retry"){
     if(job.payload.kind==="link")job.payload.urls=null; // 重试时重新解析原帖，拿到新图片地址
     job.status="queued";job.done=0;job.error="";job.summary="";job.cancelRequested=false;job.message="排队中";
-    idbPut(job).catch(()=>{});processQueue();
+    lsBackupPut(job);idbPut(job).catch(()=>{});processQueue();
   }else if(act==="dismiss"){
-    jobs.splice(jobs.indexOf(job),1);idbDelete(job.id).catch(()=>{});
+    jobs.splice(jobs.indexOf(job),1);idbDelete(job.id).catch(()=>{});lsBackupDelete(job.id);
   }
   renderQueue();
 });
-$("repairAllBtn").onclick=()=>enqueueRepair(activeImages().filter(needsRepair).map(f=>f.id),false);
+$("repairAllBtn").onclick=()=>enqueueRepair(activeImages().filter(f=>needsRepair(f)&&!linkLost(f)).map(f=>f.id),false);
 window.addEventListener("beforeunload",e=>{
   if(jobs.some(j=>j.status==="queued"||j.status==="processing")){
     e.preventDefault();e.returnValue="还有图片在后台保存队列里，关掉页面后回来会自动继续。";
@@ -1256,6 +1284,8 @@ async function restoreQueue(){
       const req=db.transaction("jobs").objectStore("jobs").getAll();
       req.onsuccess=()=>res(req.result||[]);req.onerror=()=>rej(req.error);
     });
+    const seen=new Set(rows.map(r=>r.id));
+    for(const r of lsBackupJobs())if(!seen.has(r.id))rows.push(r);
     rows.sort((a,b)=>(a.created||0)-(b.created||0));
     for(const row of rows){
       const payload=row.payload;
@@ -1365,7 +1395,7 @@ async function runLinkJob(job){
         job.done=i+1;renderQueue();continue;
       }
       const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i;
-      const entry={id,note,caption,source:source||parsedSource||"",url:pageUrl,remote_url:imgUrl,...(category?{category}:{}),
+      const entry={id,note,caption,source:source||parsedSource||"",url:pageUrl,originalUrl:job.payload.rawUrl||pageUrl,remote_url:imgUrl,...(category?{category}:{}),
         file:"",created_at:new Date().toISOString(),submittedAt:job.payload.submittedAt||new Date().toISOString(),batchId:job.payload.batchId||job.id,review_count:0};
       if(imgUrl){
         job.message=`下载图片中…（${i+1}/${urls.length}）`;renderQueue();
@@ -1384,6 +1414,7 @@ async function runLinkJob(job){
           duplicate=true;
           let changed=false;
           if(entry.file&&!e.file){e.file=entry.file;e.size=entry.size;delete e.pendingDownload;delete e.downloadError;mergedFile=true;changed=true;}
+          if(entry.originalUrl&&!e.originalUrl){e.originalUrl=entry.originalUrl;changed=true;}
           if(e.deletedAt){delete e.deletedAt;restored++;changed=true;}
           if(caption&&!e.caption){e.caption=caption;filledThis=true;changed=true;}
           return changed?list:null;
@@ -1467,7 +1498,8 @@ async function runFilesJob(job){
    多路线下载后把文件存入仓库并更新原记录（按 id 合并，不产生重复图）。
    打开页面空闲时自动逐个补（串行、限速、同一张 6 小时内不重复自动尝试），
    也可手动单条/全部重新解析，进度都在后台队列面板里。 */
-function needsRepair(f){return !!f&&!f.deletedAt&&!f.file&&(!!f.remote_url||!!f.url);}
+function needsRepair(f){return !!f&&!f.deletedAt&&!f.file;}
+function linkLost(f){return !!f&&!f.file&&!f.remote_url&&!f.url&&!f.originalUrl;}
 function repairAttempts(){
   try{return JSON.parse(localStorage.getItem("img_repair_attempts")||"{}");}catch(e){return {};}
 }
@@ -1489,7 +1521,7 @@ function scheduleAutoRepair(){
   repairAutoScheduled=true;
   const run=()=>{
     const attempts=repairAttempts(),now=Date.now();
-    const ids=activeImages().filter(f=>needsRepair(f)&&now-(attempts[f.id]||0)>6*3600*1000).map(f=>f.id);
+    const ids=activeImages().filter(f=>needsRepair(f)&&!linkLost(f)&&now-(attempts[f.id]||0)>6*3600*1000).map(f=>f.id);
     if(ids.length)enqueueRepair(ids,true);
   };
   if(window.requestIdleCallback)requestIdleCallback(()=>setTimeout(run,3000),{timeout:8000});
@@ -1509,6 +1541,7 @@ async function repairImage(item){
       const e=list.find(f=>f.id===item.id);
       if(!e||e.file)return null;
       e.file=path;e.size=blob.size;e.remote_url=cand;
+      if(!e.url&&parsed&&parsed.url)e.url=parsed.url;
       delete e.pendingDownload;delete e.downloadError;
       if(parsed){
         if(parsed.text&&!e.caption)e.caption=parsed.text;
@@ -1524,8 +1557,8 @@ async function repairImage(item){
     if(item.remote_url){
       try{await tryCandidate(item.remote_url);return{ok:true};}catch(e){lastErr=e;}
     }
-    if(item.url){
-      parsed=await parseLink(item.url);
+    if(item.url||item.originalUrl){
+      parsed=await parseLink(item.originalUrl||item.url);
       const urls=parsed.imageUrls?.length?parsed.imageUrls:(parsed.imageUrl?[parsed.imageUrl]:[]);
       let pick=null;
       if(item.remote_url){
@@ -1534,6 +1567,24 @@ async function repairImage(item){
       }else{
         const claimed=new Set(images.filter(f=>f.id!==item.id&&f.url===item.url).map(f=>f.remote_url));
         pick=urls.find(u=>!claimed.has(u))||urls[0]||null;
+        // 旧版无地址记录一帖只存了一条：同帖其余图片一并补建，避免只恢复第一张
+        const siblings=urls.filter(u=>u!==pick&&!claimed.has(u));
+        for(const su of siblings){
+          const sid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+          const sentry={id:sid,note:item.note||"",caption:(parsed.text||item.caption||"").trim(),source:item.source||parsed.source||"",
+            url:item.url||parsed.url||item.originalUrl||"",originalUrl:item.originalUrl||item.url||"",remote_url:su,
+            ...(item.category?{category:item.category}:{}),file:"",pendingDownload:true,
+            created_at:new Date().toISOString(),submittedAt:item.submittedAt||new Date().toISOString(),
+            batchId:item.batchId||"",review_count:0};
+          try{
+            const raw=await fetchImageBlob(su);const{blob,ext}=await compress(raw);
+            sentry.file=await uploadImageFile(sid,blob,ext);sentry.size=blob.size;delete sentry.pendingDownload;
+          }catch(e){sentry.downloadError=e.message||String(e);}
+          await persist("repair sibling",list=>{
+            if(list.some(f=>f.url===sentry.url&&f.remote_url===su))return null;
+            list.push(sentry);return list;
+          });
+        }
       }
       if(pick){
         try{await tryCandidate(pick);return{ok:true};}catch(e){lastErr=e;}
@@ -1541,7 +1592,7 @@ async function repairImage(item){
         lastErr=new Error("重新解析仍没找到图片地址");
       }
     }
-    const reason=(lastErr&&lastErr.message)||"下载失败";
+    const reason=linkLost(item)?"原始链接已丢失，需重新粘贴":((lastErr&&lastErr.message)||"下载失败");
     try{
       if(item.pendingDownload&&item.downloadError===reason)throw new Error("skip");
       await persist("repair failed note",list=>{
@@ -1579,7 +1630,7 @@ async function runRepairJob(job){
       else{fail++;if(r.reason&&!reasons.includes(r.reason))reasons.push(r.reason);}
     }
     job.done=i+1;job.summary=summary();render();renderQueue();
-    if(job.payload.auto&&i<ids.length-1)await new Promise(r=>setTimeout(r,600));
+    if(i<ids.length-1)await new Promise(r=>setTimeout(r,800)); // 限速，避免解析接口被连续请求打到限流
   }
   job.summary=summary()||"没有需要补的。";
   if(!job.payload.auto&&!job.cancelRequested)showToast(esc(job.summary));
@@ -1589,8 +1640,9 @@ function renderRepairBar(){
   const el=$("repairBar");if(!el)return;
   const pending=activeImages().filter(needsRepair);
   if(!pending.length){el.innerHTML="";return;}
-  el.innerHTML=`<div class="repair-bar"><span>有 ${pending.length} 张仅存链接 / 无图片地址，文件还没存进仓库。</span><button class="btn-plain" type="button" id="repairBarBtn">全部重新解析</button></div>`;
-  $("repairBarBtn").onclick=()=>enqueueRepair(pending.map(f=>f.id),false);
+  const lost=pending.filter(linkLost),fixable=pending.filter(f=>!linkLost(f));
+  el.innerHTML=`<div class="repair-bar"><span>有 ${fixable.length} 张仅存链接 / 无图片地址可重新解析${lost.length?`，另有 ${lost.length} 张原始链接已丢失，需在图卡上重新粘贴`:""}。</span>${fixable.length?`<button class="btn-plain" type="button" id="repairBarBtn">全部重新解析</button>`:""}</div>`;
+  const bb=$("repairBarBtn");if(bb)bb.onclick=()=>enqueueRepair(fixable.map(f=>f.id),false);
 }
 
 /* ---------- 统计（只读派生自已有数据，不写数据、不阻塞保存） ---------- */
@@ -1975,7 +2027,7 @@ function render(){
   const q=$("searchInput").value.trim().toLowerCase();
   const items=[...activeImages()].reverse().filter(f=>
     (galleryCategory==="__all__"||categoryOf(f)===galleryCategory)&&
-    (!q||((f.caption||"")+" "+(f.note||"")+" "+(f.source||"")+" "+(f.url||"")+" "+(f.filename||"")+" "+(categoryOf(f)||"未分类")+" "+(f.annotations||[]).map(a=>a.text).join(" ")).toLowerCase().includes(q)));
+    (!q||((f.caption||"")+" "+(f.note||"")+" "+(f.source||"")+" "+(f.url||"")+" "+(f.originalUrl||"")+" "+(f.filename||"")+" "+(categoryOf(f)||"未分类")+" "+(f.annotations||[]).map(a=>a.text).join(" ")).toLowerCase().includes(q)));
   galleryFilteredIds=items.map(f=>f.id);renderCatUI();
   const g=$("gallery");
   if(!items.length){g.innerHTML='<div class="empty">没有匹配的图片</div>';return;}
@@ -1988,7 +2040,8 @@ function render(){
         ${f.note?`<div class="gnote">${esc(f.note)}</div>`:""}
         ${(f.annotations&&f.annotations.length)?`<div class="gnote" style="color:var(--accent)">批注 ${f.annotations.length} 条</div>`:""}
         <div class="meta">${metaHTML(f)}</div>
-        <div class="tools">${catSelectHTML(f)} <button class="btn-plain">删除</button>${!f.file?`<button class="btn-plain" data-repair="${f.id}" style="color:var(--accent);font-weight:600">重新解析</button>`:""}</div>
+        <div class="tools">${catSelectHTML(f)} <button class="btn-plain">删除</button>${!f.file&&!linkLost(f)?`<button class="btn-plain" data-repair="${f.id}" style="color:var(--accent);font-weight:600">重新解析</button>`:""}</div>
+        ${linkLost(f)?`<div class="relink"><input type="url" placeholder="粘贴原始链接补录" data-relink-input="${f.id}"><button class="btn-plain" data-relink="${f.id}" style="color:var(--accent);font-weight:600">补录</button></div>`:""}
       </div>`;
     const img=div.querySelector("img");
     hydrateImg(img,f);
@@ -1996,6 +2049,16 @@ function render(){
     div.querySelector(".tools button").onclick=()=>delImage(f.id);
     const rb=div.querySelector("[data-repair]");
     if(rb)rb.onclick=()=>enqueueRepair([f.id],false);
+    const rl=div.querySelector("[data-relink]");
+    if(rl)rl.onclick=async()=>{
+      const v=div.querySelector("[data-relink-input]").value.trim();
+      if(!/^https?:\/\//.test(v)){showToast("先粘贴原始链接");return;}
+      await persist("relink image",list=>{
+        const e=list.find(x=>x.id===f.id);if(!e)return null;
+        e.originalUrl=v;if(!e.url)e.url=v;delete e.pendingDownload;delete e.downloadError;return list;
+      });
+      render();enqueueRepair([f.id],false);
+    };
     bindCatSelect(div);
     g.appendChild(div);
   }
