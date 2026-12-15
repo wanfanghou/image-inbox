@@ -180,7 +180,11 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 
 /* 后台保存队列 */
 #queuePanel{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
-.queue-title{font-size:12px;color:var(--accent);letter-spacing:.32em;font-weight:600;margin-bottom:10px}
+.queue-title{font-size:12px;color:var(--accent);letter-spacing:.32em;font-weight:600}
+.queue-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+#repairAllBtn{color:var(--accent);font-weight:600;white-space:nowrap}
+.repair-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:1px dashed var(--accent);border-radius:12px;font-size:13px;color:var(--ink2)}
+.repair-bar button{color:var(--accent);font-weight:600}
 .qjob{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;margin-bottom:8px;background:var(--card)}
 .qjob .qmain{flex:1;min-width:0}
 .qjob .qlabel{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -531,7 +535,7 @@ button:active{transform:scale(.955)}
       <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
     </div>
     <div id="status"></div>
-    <div id="queuePanel" class="hidden"><div class="queue-title">后台保存队列</div><div id="queueList"></div></div>
+    <div id="queuePanel" class="hidden"><div class="queue-head"><div class="queue-title">后台保存队列</div><button class="btn-plain hidden" id="repairAllBtn" type="button">全部重新解析</button></div><div id="queueList"></div></div>
   </div>
   </div>
   <div class="card tab-panel" id="reviewCard" data-tab-panel="random">
@@ -554,6 +558,7 @@ button:active{transform:scale(.955)}
     <div class="gallery-head"><h2>全部图片 <span id="count"></span></h2><button class="btn-ghost trash-open" id="trashOpenBtn" type="button">回收站</button></div>
     <input type="search" id="searchInput" placeholder="搜索原文文字 / 备注 / 出处 / 分类…">
     <div class="cat-chips" id="galleryCatChips"></div>
+    <div id="repairBar"></div>
     <div class="cat-batch" id="galleryBatch"></div>
     <div id="gallery"></div>
     <div class="row">
@@ -611,7 +616,7 @@ button:active{transform:scale(.955)}
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.1600";
+const BUILD_VERSION="20261215.1700";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -641,6 +646,8 @@ const OWNER="wanfanghou",REPO="image-data",PATH="images.json";
 let token=localStorage.getItem("img_token")||"";
 let images=[],sha=null,reviewId=null,pendingDelete=null;
 const blobCache={}; // path -> objectURL
+const repairingIds=new Set();let repairAutoScheduled=false;
+const jobs=[];let jobSeq=0,queueRunning=false; // 队列状态提前声明，render 在初始化期调用 renderQueue 时不踩 TDZ
 const $=id=>document.getElementById(id);
 const esc=s=>(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -692,7 +699,7 @@ async function fetchFresh(){
 const CACHE_KEY="img_cache_v1";
 function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({sha,list:images,at:Date.now()}));}catch(e){}}
 function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");return c&&Array.isArray(c.list)?c:null;}catch(e){return null;}}
-async function load(){const f=await fetchFresh();sha=f.sha;images=f.list;saveCache();}
+async function load(){const f=await fetchFresh();sha=f.sha;images=f.list;saveCache();if(typeof scheduleAutoRepair==="function")scheduleAutoRepair();}
 let writeQueue=Promise.resolve();
 function persist(msg,mutator){
   const run=()=>writeWithRetry(msg,mutator);
@@ -856,7 +863,7 @@ function metaHTML(f){
   if(f.category)h+=`<span class="cat-badge">${esc(f.category)}</span>`;
   if(f.source)h+=`<span>${esc(f.source)}</span>`;
   if(f.url)h+=`<a href="${esc(f.url)}" target="_blank" rel="noopener">原文 ↗</a>`;
-  if(!f.file)h+=`<span class="remote-tag">仅存链接</span>`;
+  if(!f.file)h+=`<span class="remote-tag">${f.remote_url?"仅存链接 · 待补下载":"无图片地址 · 待重新解析"}</span>`;
   return h;
 }
 /* 原文文字展示：短的直接显示，长的可折叠（open=true 时默认展开、可收起） */
@@ -898,8 +905,9 @@ async function parseLink(url){
     return{imageUrl:url,imageUrls:[url],source:host,url,text:""};
   }
   // 普通网页：og:image + og:title / og:description
-  try{
-    const r=await fetchWithTimeout("https://api.allorigins.win/raw?url="+encodeURIComponent(url),null,15000);
+  for(const proxy of["https://api.allorigins.win/raw?url=","https://api.codetabs.com/v1/proxy?quest=","https://corsproxy.io/?url="]){
+   try{
+    const r=await fetchWithTimeout(proxy+encodeURIComponent(url),null,15000);
     if(r.ok){
       const doc=new DOMParser().parseFromString(await r.text(),"text/html");
       const raw=[...doc.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"],meta[property="og:image:url"]')].map(e=>e.content).filter(Boolean);
@@ -910,7 +918,8 @@ async function parseLink(url){
       const text=[title,desc].filter((v,i,a)=>v&&a.indexOf(v)===i).join("\n");
       if(urls.length||text)return{imageUrl:urls[0]||"",imageUrls:urls,source:new URL(url).hostname,url,text};
     }
-  }catch(e){}
+   }catch(e){}
+  }
   return{imageUrl:"",imageUrls:[],source:"",url,text:""};
 }
 let pending=null,parsing=false;
@@ -1040,19 +1049,40 @@ async function fileHash(file){
 }
 /* ---------- 下载 + 压缩 ---------- */
 async function fetchImageBlob(url){
-  const tries=[url,"https://api.allorigins.win/raw?url="+encodeURIComponent(url),
-               "https://corsproxy.io/?url="+encodeURIComponent(url)];
+  // 多路线下载：直连 → weserv 图片代理 → CORS 代理链；每条路线重试 2 次再换下一条，
+  // 全部失败才允许降级为「仅存链接待补」，避免网络一抖就存成无文件记录。
+  const tries=[url,
+               "https://images.weserv.nl/?url="+encodeURIComponent(url),
+               "https://api.allorigins.win/raw?url="+encodeURIComponent(url),
+               "https://corsproxy.io/?url="+encodeURIComponent(url),
+               "https://api.codetabs.com/v1/proxy?quest="+encodeURIComponent(url)];
   let lastErr=null;
   for(const u of tries){
-    try{
-      const r=await fetchWithTimeout(u,null,20000);
-      if(!r.ok)throw new Error("HTTP "+r.status);
-      const b=await r.blob();
-      if(!b.type.startsWith("image/")&&b.size<1024)throw new Error("不是图片");
-      return b;
-    }catch(e){lastErr=e;}
+    for(let attempt=0;attempt<2;attempt++){
+      if(attempt)await new Promise(r=>setTimeout(r,700));
+      try{
+        const r=await fetchWithTimeout(u,null,15000);
+        if(!r.ok)throw new Error("HTTP "+r.status);
+        const b=await r.blob();
+        if(/text\/html|application\/json/.test(b.type)||(!b.type.startsWith("image/")&&b.size<1024))throw new Error("不是图片");
+        return b;
+      }catch(e){lastErr=e;}
+    }
   }
   throw lastErr||new Error("下载失败");
+}
+async function uploadImageFile(id,blob,ext){
+  const path=`images/${id}.${ext}`;
+  try{
+    await gh("PUT",path,{message:"add image "+id,
+      content:b64encodeBytes(new Uint8Array(await blob.arrayBuffer()))});
+  }catch(e){
+    if(e.status!==422)throw e;
+    // 文件已存在（上次传了一半/另一台设备补过）：确认在仓库里就直接复用
+    await gh("GET",path);
+  }
+  blobCache[path]=URL.createObjectURL(blob);
+  return path;
 }
 async function compress(blob){
   // GIF/SVG/小图原样保留；其余缩到最长边 1600、JPEG 0.85
@@ -1089,8 +1119,8 @@ async function compress(blob){
    队列逐个处理（下载→压缩→存仓库），写入仍走 persist 的串行队列防 409。
    待处理任务存 IndexedDB（含本地文件 blob），刷新/关页面后回来会继续；
    已存过的靠链接/哈希去重跳过，重复执行安全。 */
-const jobs=[];let jobSeq=0,queueRunning=false;
 function jobLabel(job){
+  if(job.payload.kind==="repair")return (job.payload.auto?"自动补下载 ":"重新解析 ")+job.payload.ids.length+" 张";
   if(job.payload.kind==="files"){
     const f=job.payload.files;
     return `本地图片 ${f.length} 张${f[0]?" · "+f[0].name:""}`;
@@ -1101,7 +1131,7 @@ function enqueueJob(payload){
   if(!payload.submittedAt)payload.submittedAt=new Date().toISOString();
   if(!payload.batchId)payload.batchId="batch"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const job={id:"job"+Date.now().toString(36)+(jobSeq++),payload,status:"queued",
-    done:0,total:payload.kind==="files"?payload.files.length:(payload.urls?payload.urls.length:0),
+    done:0,total:payload.kind==="files"?payload.files.length:payload.kind==="repair"?payload.ids.length:(payload.urls?payload.urls.length:0),
     message:"排队中",summary:"",error:"",cancelRequested:false,created:Date.now()};
   jobs.push(job);
   idbPut(job).catch(()=>{});
@@ -1120,6 +1150,7 @@ async function processQueue(){
       job.status="processing";job.message="处理中…";renderQueue();
       try{
         if(job.payload.kind==="files")await runFilesJob(job);
+        else if(job.payload.kind==="repair")await runRepairJob(job);
         else await runLinkJob(job);
         if(job.cancelRequested){job.status="cancelled";job.message="已停止（已存的保留）"+(job.summary?" · "+job.summary:"");}
         else{job.status="done";job.message=job.summary||"存好了。";}
@@ -1139,7 +1170,10 @@ function renderQueue(){
   const pendingJobs=jobs.filter(j=>j.status==="queued"||j.status==="processing").length;
   const badge=$("queueBadge");
   if(badge){badge.textContent=pendingJobs;badge.classList.toggle("hidden",!pendingJobs);}
-  if(!jobs.length){panel.classList.add("hidden");list.innerHTML="";return;}
+  const repairN=typeof needsRepair==="function"?activeImages().filter(needsRepair).length:0;
+  const rab=$("repairAllBtn");
+  if(rab){rab.classList.toggle("hidden",!repairN);rab.textContent=`全部重新解析（${repairN} 张待补）`;}
+  if(!jobs.length&&!repairN){panel.classList.add("hidden");list.innerHTML="";return;}
   panel.classList.remove("hidden");
   const icon={queued:"排队中",processing:"处理中",done:"已完成",failed:"失败",cancelled:"已停止"};
   list.innerHTML=jobs.map(job=>{
@@ -1149,7 +1183,11 @@ function renderQueue(){
     if(job.status==="queued")btns=`<button class="btn-plain" data-qact="cancel" data-qid="${job.id}">取消</button>`;
     else if(job.status==="processing")btns=`<button class="btn-plain" data-qact="cancel" data-qid="${job.id}">停止</button>`;
     else if(job.status==="failed")btns=`<button class="btn-plain" data-qact="retry" data-qid="${job.id}">重试</button><button class="btn-plain" data-qact="dismiss" data-qid="${job.id}">移除</button>`;
-    else btns=`<button class="btn-plain" data-qact="dismiss" data-qid="${job.id}">移除</button>`;
+    else{
+      const pendingN=job.payload.kind==="link"&&job.payload.pageUrl?activeImages().filter(f=>f.url===job.payload.pageUrl&&needsRepair(f)).length:0;
+      btns=(pendingN?`<button class="btn-plain" data-qact="reparse" data-qid="${job.id}">重新解析</button>`:"")
+        +`<button class="btn-plain" data-qact="dismiss" data-qid="${job.id}">移除</button>`;
+    }
     return `<div class="qjob ${job.status}"><div class="qmain">
       <div class="qlabel">${esc(jobLabel(job))}</div>
       <div class="qstatus">${icon[job.status]}${prog} · ${esc(job.message)}</div>
@@ -1165,7 +1203,11 @@ $("queueList").addEventListener("click",e=>{
     if(job.status==="queued"){
       jobs.splice(jobs.indexOf(job),1);idbDelete(job.id).catch(()=>{});
     }else if(job.status==="processing"){job.cancelRequested=true;job.message="正在停止（当前这张处理完即停）…";}
+  }else if(act==="reparse"){
+    const ids=activeImages().filter(f=>f.url===job.payload.pageUrl&&needsRepair(f)).map(f=>f.id);
+    if(ids.length)enqueueRepair(ids,false);
   }else if(act==="retry"){
+    if(job.payload.kind==="link")job.payload.urls=null; // 重试时重新解析原帖，拿到新图片地址
     job.status="queued";job.done=0;job.error="";job.summary="";job.cancelRequested=false;job.message="排队中";
     idbPut(job).catch(()=>{});processQueue();
   }else if(act==="dismiss"){
@@ -1173,6 +1215,7 @@ $("queueList").addEventListener("click",e=>{
   }
   renderQueue();
 });
+$("repairAllBtn").onclick=()=>enqueueRepair(activeImages().filter(needsRepair).map(f=>f.id),false);
 window.addEventListener("beforeunload",e=>{
   if(jobs.some(j=>j.status==="queued"||j.status==="processing")){
     e.preventDefault();e.returnValue="还有图片在后台保存队列里，关掉页面后回来会自动继续。";
@@ -1218,7 +1261,7 @@ async function restoreQueue(){
       const payload=row.payload;
       if(payload.kind==="files")payload.files=payload.files.map(f=>({name:f.name,file:f.blob}));
       jobs.push({id:row.id,payload,status:"queued",done:0,
-        total:payload.kind==="files"?payload.files.length:(payload.urls?payload.urls.length:0),
+        total:payload.kind==="files"?payload.files.length:payload.kind==="repair"?payload.ids.length:(payload.urls?payload.urls.length:0),
         message:"排队中（上次未处理完，自动继续）",summary:"",error:"",cancelRequested:false,created:row.created});
     }
     if(rows.length){renderQueue();processQueue();}
@@ -1276,21 +1319,38 @@ async function runLinkJob(job){
   }
   caption=(caption||"").trim();
   job.total=urls.length;job.done=0;renderQueue();
-  let saved=0,skipped=0,linkOnly=0,filled=0,restored=0,lastEntry=null;
+  let saved=0,savedFile=0,skipped=0,linkOnly=0,filled=0,restored=0,repaired=0,noImage=0,lastEntry=null;
   const summary=()=>{
     const parts=[];
-    if(saved)parts.push(`存好了 ${saved} 张`);
+    if(savedFile)parts.push(`已存文件 ${savedFile} 张`);
+    if(repaired)parts.push(`补好了 ${repaired} 张`);
     if(skipped)parts.push(`${skipped} 张已存过跳过`);
     if(filled)parts.push(`${filled} 张已补上原文文字`);
     if(restored)parts.push(`${restored} 张已从回收站复原`);
-    if(linkOnly)parts.push(`${linkOnly} 张只存了链接（图片下载受限）`);
+    if(linkOnly)parts.push(`${linkOnly} 张仅存链接待补（会自动补下载，也可点重新解析）`);
+    if(noImage)parts.push(`${noImage} 张没解析到图片地址`);
     return parts.join("，");
   };
   try{
     for(let i=0;i<urls.length;i++){
       if(job.cancelRequested)break;
       const imgUrl=urls[i];
+      if(!imgUrl){
+        const legacy=images.find(f=>f.url===pageUrl&&needsRepair(f));
+        if(legacy){
+          job.message=`重新解析中…（${i+1}/${urls.length}）`;renderQueue();
+          const r=await repairImage(legacy);
+          if(r.ok)repaired++;else linkOnly++;
+        }else noImage++;
+        job.done=i+1;job.summary=summary();render();renderQueue();continue;
+      }
       const existing=images.find(f=>f.url===pageUrl&&f.remote_url===imgUrl);
+      if(existing&&needsRepair(existing)){
+        job.message=`补下载中…（${i+1}/${urls.length}）`;renderQueue();
+        const r=await repairImage(existing);
+        if(r.ok)repaired++;else linkOnly++;
+        job.done=i+1;job.summary=summary();render();renderQueue();continue;
+      }
       if(existing){
         if(existing.deletedAt)restored++;else skipped++;
         if((caption&&!existing.caption)||existing.deletedAt||(category&&categoryOf(existing)!==category)){
@@ -1312,31 +1372,32 @@ async function runLinkJob(job){
         try{
           const raw=await fetchImageBlob(imgUrl);
           const{blob,ext}=await compress(raw);
-          const path=`images/${id}.${ext}`;
           job.message=`存入你的仓库中…（${i+1}/${urls.length}）`;renderQueue();
-          await gh("PUT",path,{message:"add image "+id,
-            content:b64encodeBytes(new Uint8Array(await blob.arrayBuffer()))});
-          entry.file=path;entry.size=blob.size;
-          blobCache[path]=URL.createObjectURL(blob);
-        }catch(e){linkOnly++;}
-      }else linkOnly++;
-      let duplicate=false,filledThis=false;
+          entry.file=await uploadImageFile(id,blob,ext);entry.size=blob.size;
+        }catch(e){linkOnly++;entry.pendingDownload=true;entry.downloadError=e.message||String(e);}
+      }
+      let duplicate=false,filledThis=false,mergedFile=false;
       await persist("add image",list=>{
         if(list.some(f=>f.id===id))return list;
         const e=list.find(f=>f.url===entry.url&&f.remote_url===entry.remote_url);
         if(e){
           duplicate=true;
-          if(e.deletedAt||(caption&&!e.caption)){if(e.deletedAt){delete e.deletedAt;restored++;}if(caption&&!e.caption){e.caption=caption;filledThis=true;}return list;}
-          return null;
+          let changed=false;
+          if(entry.file&&!e.file){e.file=entry.file;e.size=entry.size;delete e.pendingDownload;delete e.downloadError;mergedFile=true;changed=true;}
+          if(e.deletedAt){delete e.deletedAt;restored++;changed=true;}
+          if(caption&&!e.caption){e.caption=caption;filledThis=true;changed=true;}
+          return changed?list:null;
         }
         list.push(entry);return list;
       });
-      if(duplicate){skipped++;if(filledThis)filled++;}
-      else{saved++;lastEntry=entry;}
+      if(duplicate){if(mergedFile)repaired++;else skipped++;if(filledThis)filled++;}
+      else{saved++;if(entry.file)savedFile++;lastEntry=entry;}
       job.done=i+1;job.summary=summary();render();renderQueue();
     }
   }catch(e){job.summary=summary();throw e;}
   job.summary=summary()||"没有需要存的。";
+  if(noImage&&!saved&&!skipped&&!repaired&&!restored&&!job.cancelRequested)
+    throw new Error("没解析到图片地址，点「重试」重新解析，或换图片直链再存");
   if(lastEntry&&!job.cancelRequested)showReview(lastEntry);
 }
 async function runFilesJob(job){
@@ -1398,6 +1459,138 @@ async function runFilesJob(job){
   }catch(e){job.summary=summary();throw e;}
   job.summary=summary()||"没有需要存的。";
   if(lastEntry&&!job.cancelRequested)showReview(lastEntry);
+}
+
+
+/* ---------- 重新解析 / 补下载 ----------
+   仅存链接（下载曾失败）或无图片地址的记录：重新走解析链拿到图片直链，
+   多路线下载后把文件存入仓库并更新原记录（按 id 合并，不产生重复图）。
+   打开页面空闲时自动逐个补（串行、限速、同一张 6 小时内不重复自动尝试），
+   也可手动单条/全部重新解析，进度都在后台队列面板里。 */
+function needsRepair(f){return !!f&&!f.deletedAt&&!f.file&&(!!f.remote_url||!!f.url);}
+function repairAttempts(){
+  try{return JSON.parse(localStorage.getItem("img_repair_attempts")||"{}");}catch(e){return {};}
+}
+function markRepairAttempt(id){
+  try{const m=repairAttempts();m[id]=Date.now();localStorage.setItem("img_repair_attempts",JSON.stringify(m));}catch(e){}
+}
+function enqueueRepair(ids,auto){
+  const busy=new Set();
+  for(const j of jobs)if(j.payload.kind==="repair"&&(j.status==="queued"||j.status==="processing"))
+    for(const id of j.payload.ids)busy.add(id);
+  const fresh=[...new Set(ids)].filter(id=>!busy.has(id));
+  if(!fresh.length){if(!auto)showToast("已经在队列里补下载了");return null;}
+  const job=enqueueJob({kind:"repair",ids:fresh,auto:!!auto});
+  if(!auto)showToast(`已加入队列重新解析 ${fresh.length} 张，进度在首页队列面板`);
+  return job;
+}
+function scheduleAutoRepair(){
+  if(repairAutoScheduled)return;
+  repairAutoScheduled=true;
+  const run=()=>{
+    const attempts=repairAttempts(),now=Date.now();
+    const ids=activeImages().filter(f=>needsRepair(f)&&now-(attempts[f.id]||0)>6*3600*1000).map(f=>f.id);
+    if(ids.length)enqueueRepair(ids,true);
+  };
+  if(window.requestIdleCallback)requestIdleCallback(()=>setTimeout(run,3000),{timeout:8000});
+  else setTimeout(run,5000);
+}
+async function repairImage(item){
+  if(!item)return{ok:false,reason:"记录不存在"};
+  if(item.file)return{ok:true,already:true};
+  if(repairingIds.has(item.id))return{ok:false,reason:"正在补下载"};
+  repairingIds.add(item.id);
+  let lastErr=null,parsed=null;
+  const tryCandidate=async cand=>{
+    const raw=await fetchImageBlob(cand);
+    const{blob,ext}=await compress(raw);
+    const path=await uploadImageFile(item.id,blob,ext);
+    await persist("repair image",list=>{
+      const e=list.find(f=>f.id===item.id);
+      if(!e||e.file)return null;
+      e.file=path;e.size=blob.size;e.remote_url=cand;
+      delete e.pendingDownload;delete e.downloadError;
+      if(parsed){
+        if(parsed.text&&!e.caption)e.caption=parsed.text;
+        if(parsed.source&&!e.source)e.source=parsed.source;
+      }
+      return list;
+    });
+    evictImageCache(item);
+    render();
+    return true;
+  };
+  try{
+    if(item.remote_url){
+      try{await tryCandidate(item.remote_url);return{ok:true};}catch(e){lastErr=e;}
+    }
+    if(item.url){
+      parsed=await parseLink(item.url);
+      const urls=parsed.imageUrls?.length?parsed.imageUrls:(parsed.imageUrl?[parsed.imageUrl]:[]);
+      let pick=null;
+      if(item.remote_url){
+        const base=u=>{try{return new URL(u).pathname.split("/").pop().split(".")[0];}catch(e){return "";}};
+        pick=urls.find(u=>u!==item.remote_url&&base(u)&&base(u)===base(item.remote_url))||null;
+      }else{
+        const claimed=new Set(images.filter(f=>f.id!==item.id&&f.url===item.url).map(f=>f.remote_url));
+        pick=urls.find(u=>!claimed.has(u))||urls[0]||null;
+      }
+      if(pick){
+        try{await tryCandidate(pick);return{ok:true};}catch(e){lastErr=e;}
+      }else if(!item.remote_url&&!urls.length){
+        lastErr=new Error("重新解析仍没找到图片地址");
+      }
+    }
+    const reason=(lastErr&&lastErr.message)||"下载失败";
+    try{
+      if(item.pendingDownload&&item.downloadError===reason)throw new Error("skip");
+      await persist("repair failed note",list=>{
+        const e=list.find(f=>f.id===item.id);
+        if(!e||e.file)return null;
+        e.pendingDownload=true;e.downloadError=reason;return list;
+      });
+    }catch(e){}
+    render();
+    return{ok:false,reason};
+  }finally{repairingIds.delete(item.id);}
+}
+async function runRepairJob(job){
+  const ids=job.payload.ids||[];
+  job.total=ids.length;job.done=0;renderQueue();
+  let ok=0,fail=0,already=0;const reasons=[];
+  const summary=()=>{
+    const parts=[];
+    if(ok)parts.push(`补好了 ${ok} 张（文件已存入仓库）`);
+    if(already)parts.push(`${already} 张已有文件跳过`);
+    if(fail)parts.push(`${fail} 张仍失败${reasons.length?"（"+reasons[0]+"）":""}，记录保留，可稍后再点重新解析`);
+    return parts.join("，");
+  };
+  for(let i=0;i<ids.length;i++){
+    if(job.cancelRequested)break;
+    const item=images.find(f=>f.id===ids[i]);
+    job.message=`补下载中…（${i+1}/${ids.length}）`;renderQueue();
+    if(!item||item.deletedAt){already++;}
+    else if(item.file){already++;}
+    else{
+      markRepairAttempt(item.id);
+      const r=await repairImage(item);
+      if(r.ok&&r.already)already++;
+      else if(r.ok)ok++;
+      else{fail++;if(r.reason&&!reasons.includes(r.reason))reasons.push(r.reason);}
+    }
+    job.done=i+1;job.summary=summary();render();renderQueue();
+    if(job.payload.auto&&i<ids.length-1)await new Promise(r=>setTimeout(r,600));
+  }
+  job.summary=summary()||"没有需要补的。";
+  if(!job.payload.auto&&!job.cancelRequested)showToast(esc(job.summary));
+  if(fail&&!ok&&!already&&!job.cancelRequested)throw new Error(job.summary);
+}
+function renderRepairBar(){
+  const el=$("repairBar");if(!el)return;
+  const pending=activeImages().filter(needsRepair);
+  if(!pending.length){el.innerHTML="";return;}
+  el.innerHTML=`<div class="repair-bar"><span>有 ${pending.length} 张仅存链接 / 无图片地址，文件还没存进仓库。</span><button class="btn-plain" type="button" id="repairBarBtn">全部重新解析</button></div>`;
+  $("repairBarBtn").onclick=()=>enqueueRepair(pending.map(f=>f.id),false);
 }
 
 /* ---------- 统计（只读派生自已有数据，不写数据、不阻塞保存） ---------- */
@@ -1775,7 +1968,7 @@ document.addEventListener("fullscreenchange",()=>{
 });
 /* ---------- 画廊 ---------- */
 function render(){
-  $("count").textContent="· "+activeImages().length+" 张";updateTrashBtn();renderCatUI();
+  $("count").textContent="· "+activeImages().length+" 张";updateTrashBtn();renderCatUI();renderRepairBar();renderQueue();
   if(activeTab==="stats")renderStats();
   if(activeTab!=="gallery"){galleryDirty=true;return;}
   galleryDirty=false;
@@ -1795,12 +1988,14 @@ function render(){
         ${f.note?`<div class="gnote">${esc(f.note)}</div>`:""}
         ${(f.annotations&&f.annotations.length)?`<div class="gnote" style="color:var(--accent)">批注 ${f.annotations.length} 条</div>`:""}
         <div class="meta">${metaHTML(f)}</div>
-        <div class="tools">${catSelectHTML(f)} <button class="btn-plain">删除</button></div>
+        <div class="tools">${catSelectHTML(f)} <button class="btn-plain">删除</button>${!f.file?`<button class="btn-plain" data-repair="${f.id}" style="color:var(--accent);font-weight:600">重新解析</button>`:""}</div>
       </div>`;
     const img=div.querySelector("img");
     hydrateImg(img,f);
     img.onclick=()=>openLightbox(f);
     div.querySelector(".tools button").onclick=()=>delImage(f.id);
+    const rb=div.querySelector("[data-repair]");
+    if(rb)rb.onclick=()=>enqueueRepair([f.id],false);
     bindCatSelect(div);
     g.appendChild(div);
   }
