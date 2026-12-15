@@ -354,6 +354,20 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 .imm-info .caption-details summary{color:#e8a08e;pointer-events:auto}
 .imm-meta{margin-top:10px;font-size:13px;color:#cbbfa8;display:flex;gap:8px 16px;flex-wrap:wrap}
 .imm-meta a{color:#e8a08e;text-decoration:none;font-weight:600}
+/* caption 长文本：限高内上下滑动 + 展开全文弹层（沉浸 info 默认 pointer-events:none，必须单独放行） */
+.caption-wrap{position:relative}
+.caption-text{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:6px}
+.imm-info .caption-text{pointer-events:auto;max-height:26dvh}
+.caption-wrap.has-more .caption-text{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 26px),transparent)}
+.caption-expand{margin-top:8px;background:rgba(24,20,16,.55);color:#e8a08e;border:1px solid rgba(243,234,217,.3);backdrop-filter:blur(8px);border-radius:999px;padding:5px 13px;font-size:12.5px;font-weight:600;letter-spacing:.06em;cursor:pointer}
+.imm-info .caption-expand{pointer-events:auto}
+#reviewCaption .caption-expand{background:var(--accent-soft);color:var(--accent);border-color:transparent;backdrop-filter:none}
+#captionSheet{position:fixed;inset:0;z-index:95;background:rgba(10,8,6,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center}
+#captionSheet.hidden{display:none}
+.caption-sheet-card{width:min(680px,100%);max-height:86dvh;display:flex;flex-direction:column;background:rgba(26,21,16,.94);border:1px solid rgba(243,234,217,.22);border-bottom:none;border-radius:22px 22px 0 0;padding:16px 20px calc(18px + env(safe-area-inset-bottom));color:#f0e7d4;box-shadow:0 -12px 44px rgba(0,0,0,.5)}
+.caption-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;font-weight:700;letter-spacing:.18em;color:#e8a08e}
+.caption-sheet-head button{background:rgba(255,255,255,.1);color:#f3ead9;border:1px solid rgba(243,234,217,.28);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.caption-sheet-text{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;font-family:var(--serif);font-size:16px;line-height:1.8;white-space:pre-wrap;word-break:break-word;border-left:3px solid #d96a55;padding-left:13px}
 #toast{z-index:96}
 /* 首页上传居中；随机一张独立整页 */
 [data-tab-panel="home"]{max-width:760px;margin:0 auto}
@@ -364,7 +378,9 @@ body[data-page="random"] footer{display:none}
 #reviewCard .review-label{flex:none}
 .review-stage{flex:1 1 auto;min-height:0;overflow:hidden}
 .review-img{position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;border-radius:12px;cursor:zoom-in}
-#reviewCaption{flex:none;max-height:11dvh;overflow-y:auto}
+#reviewCaption{flex:none}
+#reviewCaption .caption-text{max-height:11dvh;overflow-y:auto}
+#reviewCaption .caption-details .caption-text{max-height:11dvh}
 #reviewAnnot{flex:none;max-height:22dvh;overflow-y:auto}
 #reviewAnnot .annot-list{max-height:9dvh}
 #reviewCard .review-note{flex:none;max-height:9dvh;overflow-y:auto}
@@ -381,7 +397,8 @@ body[data-page="random"] footer{display:none}
   body[data-page="random"] #app{height:100%}
   body[data-page="random"] header{display:none}
   #reviewCard{height:100%;padding:16px}
-  #reviewCaption{max-height:9dvh}
+  #reviewCaption .caption-text{max-height:9dvh}
+  #reviewCaption .caption-details .caption-text{max-height:9dvh}
   #reviewAnnot{max-height:18dvh}
 }
 
@@ -620,9 +637,15 @@ button:active{transform:scale(.955)}
   <div class="cat-batch" id="lbCat" style="justify-content:center"></div>
   <div class="lb-annot-wrap" id="lbAnnot"></div>
 </div>
+<div id="captionSheet" class="hidden" role="dialog" aria-label="原文文字全文">
+  <div class="caption-sheet-card">
+    <div class="caption-sheet-head"><span>原文文字</span><button id="captionSheetClose" type="button">关闭 ✕</button></div>
+    <div class="caption-sheet-text" id="captionSheetText"></div>
+  </div>
+</div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.2200";
+const BUILD_VERSION="20261215.2300";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -878,9 +901,40 @@ function metaHTML(f){
 function captionBlock(text,open){
   const t=(text||"").trim();
   if(!t)return "";
-  if(t.length>300)return `<details class="caption-details"${open?" open":""}><summary>原文文字（${t.length} 字）</summary><div class="caption-text">${esc(t)}</div></details>`;
-  return `<div class="caption-text">${esc(t)}</div>`;
+  const inner=t.length>300?`<details class="caption-details"${open?" open":""}><summary>原文文字（${t.length} 字）</summary><div class="caption-text">${esc(t)}</div></details>`:`<div class="caption-text">${esc(t)}</div>`;
+  return `<div class="caption-wrap" data-len="${t.length}">${inner}<button class="caption-expand hidden" type="button">展开全文 ↓</button></div>`;
 }
+/* caption 溢出检测：能滚时底部渐隐提示 + 显示展开全文；滚动不触发切图（手势处已排除 .caption-wrap） */
+function setupCaption(container){
+  if(!container)return;
+  const wrap=container.querySelector(".caption-wrap");if(!wrap)return;
+  const textEl=wrap.querySelector(".caption-text"),btn=wrap.querySelector(".caption-expand");
+  if(!textEl||!btn)return;
+  const update=()=>{
+    const overflow=textEl.scrollHeight>textEl.clientHeight+4;
+    const long=(parseInt(wrap.dataset.len||"0",10)>220);
+    btn.classList.toggle("hidden",!(overflow||long));
+    wrap.classList.toggle("has-more",overflow&&textEl.scrollTop+textEl.clientHeight<textEl.scrollHeight-4);
+  };
+  requestAnimationFrame(update);
+  textEl.addEventListener("scroll",()=>{update();if(container.id==="immCaption")immPoke();},{passive:true});
+  const det=wrap.querySelector("details");if(det)det.addEventListener("toggle",()=>requestAnimationFrame(update));
+  btn.onclick=e=>{e.stopPropagation();openCaptionSheet(textEl.textContent);};
+}
+function openCaptionSheet(text){
+  $("captionSheetText").textContent=text||"";
+  $("captionSheet").classList.remove("hidden");
+  $("captionSheetText").scrollTop=0;
+  if(typeof scheduleAutoPlay==="function")scheduleAutoPlay();
+  if(immersiveOpen)immPoke();
+}
+function closeCaptionSheet(){
+  $("captionSheet").classList.add("hidden");
+  if(typeof scheduleAutoPlay==="function")scheduleAutoPlay();
+  if(immersiveOpen)immPoke();
+}
+$("captionSheetClose").onclick=closeCaptionSheet;
+$("captionSheet").addEventListener("click",e=>{if(e.target.id==="captionSheet")closeCaptionSheet();});
 /* ---------- 链接解析 ---------- */
 const IMG_EXT=/\.(jpe?g|png|gif|webp|avif|bmp|svg)(\?|#|$)/i;
 function cleanPostText(t){
@@ -1901,7 +1955,7 @@ async function showReview(f,dir){
   const res=await switchImage(reviewView,f,dir);
   if(res.stale)return; // 已被更新的切换取代，旧图保持不动
   if(!res.ok)showToast("这张图片加载失败："+esc(res.error?res.error.message:"未知错误"));
-  $("reviewCaption").innerHTML=captionBlock(f.caption,false);
+  $("reviewCaption").innerHTML=captionBlock(f.caption,false);setupCaption($("reviewCaption"));
   $("reviewNote").textContent=f.note?("—— "+f.note):"";
   $("reviewMeta").innerHTML=metaHTML(f);
   renderReviewCat(f);
@@ -1994,6 +2048,7 @@ try{autoPlay=localStorage.getItem("img_autoplay")==="1";const iv=parseInt(localS
 function autoPlayBlocked(){
   if(document.hidden)return true;
   if($("lightbox").classList.contains("open"))return true;
+  if(!$("captionSheet").classList.contains("hidden"))return true;
   if(immersiveOpen){
     if(!$("immCatMenu").classList.contains("hidden"))return true;
     if(!$("immAnnotPanel").classList.contains("hidden"))return true;
@@ -2037,7 +2092,7 @@ async function renderImmersive(f,dir){
   if(res.stale)return;
   if(!res.ok)showToast("这张图片加载失败："+esc(res.error?res.error.message:"未知错误"));
   updateImmCatBtn(f);closeImmCatMenu();
-  $("immCaption").innerHTML=captionBlock(f.caption,false);
+  $("immCaption").innerHTML=captionBlock(f.caption,false);setupCaption($("immCaption"));
   $("immMeta").innerHTML=(f.note?`<span>—— ${esc(f.note)}</span>`:"")+metaHTML(f);
   if(!$("immAnnotPanel").classList.contains("hidden"))renderAnnotInto($("immAnnotPanel"),f);
   syncReviewArrows();
@@ -2128,13 +2183,14 @@ $("immAnnotBtn").onclick=()=>{
 $("immersive").addEventListener("mousemove",immPoke);
 $("immersive").addEventListener("click",e=>{
   if(!$("immCatMenu").classList.contains("hidden")&&!e.target.closest(".imm-cat-wrap")){closeImmCatMenu();immPoke();return;}
-  if(e.target.closest("button,a,summary"))return;
+  if(e.target.closest("button,a,summary,.caption-wrap")){immPoke();return;}
   const el=$("immersive");
   if(el.classList.contains("idle"))immPoke();
   else{clearTimeout(immIdleTimer);el.classList.add("idle");}
 });
 let immSwipeX=null,immSwipeY=null;
 $("immersive").addEventListener("touchstart",e=>{
+  if(e.target.closest(".caption-wrap")){immSwipeX=immSwipeY=null;immPoke();return;}
   const t=e.changedTouches[0];immSwipeX=t.clientX;immSwipeY=t.clientY;immPoke();
 },{passive:true});
 $("immersive").addEventListener("touchend",e=>{
@@ -2562,7 +2618,7 @@ let lightboxId=null;
 async function openLightbox(f){
   lightboxId=f.id;
   const lb=$("lightbox");lb.classList.add("open");
-  $("lbCaption").innerHTML=captionBlock(f.caption,true);
+  $("lbCaption").innerHTML=captionBlock(f.caption,true);setupCaption($("lbCaption"));
   $("lbMeta").innerHTML=(f.note?esc(f.note)+"<br>":"")+metaHTML(f);
   renderLbCat(f);
   renderAnnotInto($("lbAnnot"),f);
@@ -2582,7 +2638,7 @@ async function openLightbox(f){
 }
 $("lbClose").onclick=()=>$("lightbox").classList.remove("open");
 $("lightbox").addEventListener("click",e=>{if(e.target.id==="lightbox")$("lightbox").classList.remove("open");});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(immersiveOpen&&!$("immCatMenu").classList.contains("hidden")){closeImmCatMenu();immPoke();}else if(immersiveOpen)closeImmersive();else $("lightbox").classList.remove("open");}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(!$("captionSheet").classList.contains("hidden"))closeCaptionSheet();else if(immersiveOpen&&!$("immCatMenu").classList.contains("hidden")){closeImmCatMenu();immPoke();}else if(immersiveOpen)closeImmersive();else $("lightbox").classList.remove("open");}});
 /* ---------- 连接 ---------- */
 $("disconnectBtn").onclick=()=>{
   if(!confirm("清除这台设备上保存的令牌？数据还在你的仓库里，不受影响。"))return;
@@ -2759,7 +2815,7 @@ b.addEventListener("click",function(){var reduce=window.matchMedia&&window.match
     if(document.getElementById("immersive").classList.contains("open"))return true;
     if(document.getElementById("lightbox").classList.contains("open"))return true;
     if(!document.getElementById("trashSheet").classList.contains("hidden"))return true;
-    if(target.closest("input,textarea,select,button,a,summary,[contenteditable],.sidebar,.annot,.caption-details"))return true;
+    if(target.closest("input,textarea,select,button,a,summary,[contenteditable],.sidebar,.annot,.caption-details,.caption-wrap,#captionSheet"))return true;
     if(activeTab==="random"&&target.closest("#reviewStage")&&x>24&&x<window.innerWidth-24)return true;
     return false;
   }
