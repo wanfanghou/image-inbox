@@ -100,6 +100,7 @@ button:disabled{opacity:.45;cursor:default}
 .pv-item img{width:100%;height:130px;object-fit:cover;display:block;border:none;border-radius:0;max-height:none}
 .pv-item input{position:absolute;top:8px;left:8px;width:20px;height:20px;accent-color:var(--accent);cursor:pointer}
 .pv-item.off{border-color:var(--line);opacity:.45}
+.pv-badge{position:absolute;left:0;right:0;bottom:0;padding:4px 8px;font-size:11.5px;font-weight:600;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.72));pointer-events:none}
 .pv-tools{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}
 .pv-tools button{padding:4px 10px;font-size:13px}
 .pv-caption{margin-top:12px}
@@ -645,7 +646,7 @@ button:active{transform:scale(.955)}
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.2400";
+const BUILD_VERSION="20261215.2500";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -1009,7 +1010,7 @@ async function parsePinterest(url){
 
 /* Instagram：/p/<code>/、/reel/<code>/。主路线 Jina 抓 embed 页 HTML，内嵌 JSON 含轮播每张
    display_url/is_video、caption、owner；代理抓 embed、oEmbed 缩略图兜底（实测 oEmbed 无需 token）。
-   img_index=N 时默认只选第 N 张。Reel/视频只存封面并标注。 */
+   多图默认全选；img_index=N 仅标记你分享的是第 N 张。Reel/视频只存封面并标注。 */
 function parseIgHtml(html,code,imgIndex){
   const t=html.replace(/\\\\\//g,"/").replace(/\\"/g,'"').replace(/\\\//g,"/");
   const nodes=[...t.matchAll(/"node":\{"id":"\d+","shortcode":"([^"]+)","is_video":(true|false),"display_url":"([^"]+)"/g)]
@@ -1030,7 +1031,7 @@ function parseIgHtml(html,code,imgIndex){
   const imgUrls=urls.map(n=>n.url);
   return{imageUrl:imgUrls[0],imageUrls:imgUrls,source:author?"Instagram @"+author:"Instagram",
     url:"https://www.instagram.com/p/"+code+"/",text,
-    selectIndex:(imgIndex&&imgIndex>=1&&imgIndex<=imgUrls.length)?imgIndex-1:null};
+    sharedIndex:(imgIndex&&imgIndex>=1&&imgIndex<=imgUrls.length)?imgIndex-1:null};
 }
 async function parseInstagram(url){
   const m=url.match(/instagram\.com\/(?:p|reel|reels|tv)\/([\w-]+)/i);
@@ -1062,11 +1063,11 @@ async function parseInstagram(url){
     if(d&&d.thumbnail_url){
       const img=d.thumbnail_url.replace(/([?&]stp=)dst-jpg_e35_p\d+x\d+/,"$1dst-jpg_e35");
       return{imageUrl:img,imageUrls:[img],source:d.author_name?"Instagram @"+d.author_name:"Instagram",
-        url:pageUrl,text:(d.title||"").trim(),selectIndex:null};
+        url:pageUrl,text:(d.title||"").trim(),sharedIndex:null};
     }
    }catch(e){}
   }
-  return{imageUrl:"",imageUrls:[],source:"Instagram",url:pageUrl,text:"",selectIndex:null};
+  return{imageUrl:"",imageUrls:[],source:"Instagram",url:pageUrl,text:"",sharedIndex:null};
 }
 async function parseLink(url){
   const m=url.match(/(?:x\.com|twitter\.com)\/(?:#!\/)?(\w+)\/status(?:es)?\/(\d+)/);
@@ -1131,8 +1132,8 @@ $("urlInput").addEventListener("input",async()=>{
   const urls=p.imageUrls?.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);
   $("captionInput").value=p.text||"";
   if(urls.length){
-    renderPreview(urls,p.selectIndex);
-    $("previewMeta").textContent=(p.source?p.source+" · ":"")+(urls.length>1?`共 ${urls.length} 张图，勾选要存的，点「存下」会把图片文件存进你的仓库。`:"已找到图片，点「存下」会把图片文件存进你的仓库。");
+    renderPreview(urls,p.sharedIndex);
+    $("previewMeta").textContent=(p.source?p.source+" · ":"")+(urls.length>1?`共 ${urls.length} 张图，默认全选，可取消勾选，点「存下」会把图片文件存进你的仓库。`+(p.sharedIndex!==null&&p.sharedIndex!==undefined?`你分享的是第 ${p.sharedIndex+1} 张。`:""):"已找到图片，点「存下」会把图片文件存进你的仓库。");
     $("preview").style.display="block";
     if(p.source&&!$("sourceInput").value)$("sourceInput").value=p.source;
     setStatus(p.text?"已抓到原文文字，可在上方删改，点「存下」会和图片一起存。":"");
@@ -1146,12 +1147,11 @@ $("urlInput").addEventListener("input",async()=>{
     setStatus("没能从这个链接里找到图片。可以换图片直链，或先存下链接本身。",true);
   }
 });
-function renderPreview(urls,selectIndex){
+function renderPreview(urls,sharedIndex){
   const g=$("previewGrid");g.innerHTML="";
   urls.forEach((u,idx)=>{
-    const on=(selectIndex===null||selectIndex===undefined)?true:idx===selectIndex;
-    const label=document.createElement("label");label.className="pv-item"+(on?"":" off");
-    label.innerHTML=`<input type="checkbox"${on?" checked":""} data-url="${esc(u)}"><img alt="" loading="lazy" src="${esc(u)}">`;
+    const label=document.createElement("label");label.className="pv-item";
+    label.innerHTML=`<input type="checkbox" checked data-url="${esc(u)}"><img alt="" loading="lazy" src="${esc(u)}">`+(idx===sharedIndex?`<span class="pv-badge">你分享的是第 ${idx+1} 张</span>`:"");
     const cb=label.querySelector("input");
     cb.onchange=()=>{label.classList.toggle("off",!cb.checked);updatePreviewCount();};
     g.appendChild(label);
@@ -1530,7 +1530,7 @@ async function runLinkJob(job){
     parsedSource=p.source||"";
     if(caption===null||caption===undefined)caption=(p.text||"").trim();
     const allUrls=p.imageUrls?.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);
-    urls=allUrls.length?((p.selectIndex!==null&&p.selectIndex!==undefined&&allUrls[p.selectIndex])?[allUrls[p.selectIndex]]:allUrls):[""];
+    urls=allUrls.length?allUrls:[""]; // 多图默认全存（含 img_index 分享链接）
     job.payload.pageUrl=pageUrl;job.payload.urls=urls;job.payload.caption=caption;job.payload.parsedSource=parsedSource;
     idbPut(job).catch(()=>{});
   }
