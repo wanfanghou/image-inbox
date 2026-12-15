@@ -572,7 +572,7 @@ button:active{transform:scale(.955)}
   <div id="setupStatus"></div>
 </div>
 
-<div class="card hidden" id="bootCard"><div class="boot-spin"></div><div id="bootMsg">加载中…</div><button class="btn-ghost hidden" id="bootRetryBtn" type="button">刷新重试</button></div>
+<div class="card" id="bootCard"><div class="boot-spin"></div><div id="bootMsg">加载中…</div><button class="btn-ghost hidden" id="bootRetryBtn" type="button" onclick="location.replace(location.pathname+'?v='+Date.now())">刷新重试</button></div>
 
 <div id="app" class="hidden">
   <aside class="sidebar">
@@ -689,8 +689,37 @@ button:active{transform:scale(.955)}
   </div>
 </div>
 <script>
+/* 启动看门狗（独立于主脚本）：主脚本任何一步崩了/卡住，都把错误显示出来可重试，永不空白 */
+(function(){
+  function showErr(msg){
+    try{
+      var app=document.getElementById("app"),setup=document.getElementById("setup"),boot=document.getElementById("bootCard");
+      if(app&&!app.classList.contains("hidden"))return; // 已正常启动不打扰
+      if(setup&&!setup.classList.contains("hidden"))return;
+      if(!boot)return;
+      boot.classList.remove("hidden");boot.classList.add("err");
+      var m=document.getElementById("bootMsg");if(m)m.textContent=msg;
+      var b=document.getElementById("bootRetryBtn");if(b)b.classList.remove("hidden");
+    }catch(e){}
+  }
+  window.__bootShowErr=showErr;
+  window.addEventListener("error",function(e){
+    if(window.__appBooted)return;
+    showErr("页面启动出错："+(e.message||"未知错误")+"。点刷新重试，已存的图片和已提交任务不会丢。");
+  });
+  setTimeout(function(){
+    if(window.__appBooted)return;
+    var app=document.getElementById("app"),setup=document.getElementById("setup"),boot=document.getElementById("bootCard");
+    if(app&&!app.classList.contains("hidden"))return;
+    if(setup&&!setup.classList.contains("hidden"))return;
+    if(boot&&boot.classList.contains("err"))return; // 已有明确错误+重试
+    showErr("加载超时，还没打开。可能是网络慢或旧缓存卡住，点刷新重试（会绕过缓存），已提交任务不会丢。");
+  },12000);
+})();
+</script>
+<script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.2600";
+const BUILD_VERSION="20261215.2700";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -717,7 +746,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkForUp
 window.addEventListener("pageshow",checkForUpdate);
 
 const OWNER="wanfanghou",REPO="image-data",PATH="images.json";
-let token=localStorage.getItem("img_token")||"";
+let token="";try{token=localStorage.getItem("img_token")||"";}catch(e){}
 let images=[],sha=null,reviewId=null,pendingDelete=null;
 const blobCache={}; // path -> objectURL
 const repairingIds=new Set();let repairAutoScheduled=false;
@@ -749,7 +778,7 @@ function activateTab(name,opts={}){
 }
 document.querySelectorAll(".tab-btn").forEach(b=>b.addEventListener("click",()=>activateTab(b.dataset.tab,{push:true,scroll:true})));
 window.addEventListener("hashchange",()=>{const t=tabFromHash();if(t&&t!==activeTab)activateTab(t,{});});
-activateTab(tabFromHash()||normalizeTab(localStorage.getItem("img_tab"))||"home",{replace:true});
+activateTab(tabFromHash()||normalizeTab((function(){try{return localStorage.getItem("img_tab");}catch(e){return null;}})())||"home",{replace:true});
 let statusTimer=null;
 function setStatus(msg,err){const el=$("status");el.textContent=msg||"";el.className=err?"err":"";
   clearTimeout(statusTimer);
@@ -765,15 +794,24 @@ async function gh(method,path,body){
   if(!r.ok){const e=new Error("GitHub 返回 "+r.status+(r.status===401?"（令牌无效或过期）":r.status===404?"（仓库或文件不存在，检查令牌是否授权 image-data）":""));e.status=r.status;throw e;}
   return r.json();
 }
+function sanitizeList(list){
+  if(!Array.isArray(list))return[];
+  return list.filter(f=>f&&typeof f==="object"&&!Array.isArray(f)).map(f=>{
+    if(typeof f.caption!=="string")f.caption=f.caption==null?"":String(f.caption);
+    if(typeof f.category!=="string")f.category="";
+    if(f.annotations&&!Array.isArray(f.annotations))f.annotations=[];
+    if(!f.id)f.id="legacy-"+Math.random().toString(36).slice(2,10);
+    return f;
+  });
+}
 async function fetchFresh(){
   const d=await gh("GET",PATH);
   let list=JSON.parse(b64decode(d.content));
-  if(!Array.isArray(list))list=[];
-  return{sha:d.sha,list};
+  return{sha:d.sha,list:sanitizeList(list)};
 }
 const CACHE_KEY="img_cache_v1";
 function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({sha,list:images,at:Date.now()}));}catch(e){}}
-function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");return c&&Array.isArray(c.list)?c:null;}catch(e){return null;}}
+function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");if(c&&Array.isArray(c.list)){c.list=sanitizeList(c.list);return c;}return null;}catch(e){return null;}}
 async function load(){const f=await fetchFresh();sha=f.sha;images=f.list;saveCache();if(typeof scheduleAutoRepair==="function")scheduleAutoRepair();}
 let writeQueue=Promise.resolve();
 function persist(msg,mutator){
@@ -2774,10 +2812,16 @@ function start(){
   $("setup").classList.add("hidden");
   $("bootCard").classList.add("hidden");
   $("app").classList.remove("hidden");
-  renderCatUI();render();
-  if(activeTab==="random"&&activeImages().length&&!reviewId){reviewStarted=true;shuffle();}
-  else if(!activeImages().length)showReview(null);
-  if(!appStarted){appStarted=true;restoreQueue();flushAnnotQueue();cleanupTrash();}
+  window.__appBooted=true;
+  try{renderCatUI();render();}catch(e){showToast("显示出错："+e.message+"，点右上角 ↻ 重试");}
+  try{
+    if(activeTab==="random"&&activeImages().length&&!reviewId){reviewStarted=true;shuffle();}
+    else if(!activeImages().length)showReview(null);
+  }catch(e){}
+  if(!appStarted){appStarted=true;
+    try{restoreQueue();}catch(e){}
+    try{flushAnnotQueue();}catch(e){}
+    try{cleanupTrash();}catch(e){}}
 }
 async function refreshData(manual){
   // 只重新拉数据并重渲染，不整页 reload；后台队列独立运行，绝不中断/重复提交
@@ -2803,11 +2847,16 @@ async function refreshData(manual){
 document.querySelectorAll("[data-refresh]").forEach(b=>b.onclick=()=>refreshData(true));
 $("bootRetryBtn").onclick=()=>{showBoot("加载中…");refreshData(false);};
 (async()=>{
-  if(!token){$("setup").classList.remove("hidden");return;}
-  const cached=loadCache();
-  if(cached){images=cached.list;sha=cached.sha;applyLocalOverlays();bootFromCache=true;start();}
-  else showBoot("加载中…");
-  refreshData(false);
+  try{
+    if(!token){$("bootCard").classList.add("hidden");$("setup").classList.remove("hidden");window.__appBooted=true;return;}
+    const cached=loadCache();
+    if(cached){images=cached.list;sha=cached.sha;applyLocalOverlays();bootFromCache=true;start();}
+    else showBoot("加载中…");
+    refreshData(false);
+  }catch(e){
+    if(window.__bootShowErr)window.__bootShowErr("页面启动出错："+e.message+"。点刷新重试，已存的图片和已提交任务不会丢。");
+    else showBoot("页面启动出错："+e.message+"。点刷新重试。",true);
+  }
 })();
 </script>
 
