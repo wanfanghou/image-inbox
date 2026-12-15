@@ -55,6 +55,17 @@ header{display:flex;align-items:flex-end;gap:14px;margin:6px 2px 26px;animation:
 }
 h1{font-family:var(--serif);font-size:27px;font-weight:700;letter-spacing:.14em;line-height:1.15}
 .sub{color:var(--muted);font-size:13px;margin-top:5px;letter-spacing:.04em}
+.refresh-btn{flex:none;margin-left:auto;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--accent);font-size:19px;line-height:1;cursor:pointer;display:grid;place-items:center;transition:transform .15s}
+.refresh-btn:active{transform:scale(.92)}
+.refresh-btn .ric{display:inline-block}
+.refresh-btn.spinning .ric{animation:ricspin .8s linear infinite}
+@keyframes ricspin{to{transform:rotate(360deg)}}
+.side-brand .refresh-btn{width:34px;height:34px;font-size:16px}
+#bootCard{text-align:center;padding:44px 22px;color:var(--muted)}
+.boot-spin{width:34px;height:34px;margin:0 auto 16px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:ricspin .8s linear infinite}
+#bootCard.err .boot-spin{display:none}
+#bootMsg{font-size:14px;line-height:1.7}
+#bootRetryBtn{margin-top:16px;padding:10px 22px}
 .card{
   background:linear-gradient(180deg,var(--card),var(--card2));
   border:1px solid var(--line);border-radius:18px;padding:22px;
@@ -477,6 +488,7 @@ button:active{transform:scale(.955)}
     <h1>图片收件箱</h1>
     <div class="sub">粘贴链接、拖拽或上传，图片和原文文字一起存 · 存在你的私有仓库 image-data 里</div>
   </div>
+  <button class="refresh-btn" type="button" data-refresh aria-label="刷新数据" title="刷新数据（不中断后台队列）"><span class="ric">↻</span></button>
 </header>
 
 <div class="card hidden" id="setup">
@@ -488,9 +500,11 @@ button:active{transform:scale(.955)}
   <div id="setupStatus"></div>
 </div>
 
+<div class="card hidden" id="bootCard"><div class="boot-spin"></div><div id="bootMsg">加载中…</div><button class="btn-ghost hidden" id="bootRetryBtn" type="button">刷新重试</button></div>
+
 <div id="app" class="hidden">
   <aside class="sidebar">
-    <div class="side-brand"><div class="side-seal">图</div><div><div class="side-name">图片收件箱</div><div class="side-sub">留住好看</div></div></div>
+    <div class="side-brand"><div class="side-seal">图</div><div><div class="side-name">图片收件箱</div><div class="side-sub">留住好看</div></div><button class="refresh-btn" type="button" data-refresh aria-label="刷新数据" title="刷新数据（不中断后台队列）"><span class="ric">↻</span></button></div>
     <nav class="side-nav" role="tablist" aria-label="页面"><span class="tab-indicator" id="tabIndicator" aria-hidden="true"></span>
       <button class="tab-btn" type="button" role="tab" data-tab="home"><span class="tab-ico">家</span><span class="tab-text">首页<span class="tab-desc">上传 · 队列</span></span><span class="tab-badge hidden" id="queueBadge"></span></button>
       <button class="tab-btn" type="button" role="tab" data-tab="random"><span class="tab-ico">随</span><span class="tab-text">随机一张<span class="tab-desc">沉浸回顾 · 批注</span></span></button>
@@ -597,12 +611,18 @@ button:active{transform:scale(.955)}
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.1500";
+const BUILD_VERSION="20261215.1600";
 let updateBannerShown=false;
+async function fetchWithTimeout(url,opts,ms){
+  const ctl=new AbortController();const limit=ms||10000;
+  setTimeout(()=>ctl.abort(),limit);
+  try{return await fetch(url,{...(opts||{}),signal:ctl.signal});}
+  catch(e){if(e&&e.name==="AbortError")throw new Error("网络超时（"+Math.round(limit/1000)+" 秒没响应）");throw e;}
+}
 async function checkForUpdate(){
   if(updateBannerShown)return;
   try{
-    const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});
+    const r=await fetchWithTimeout("version.json?t="+Date.now(),{cache:"no-store"},6000);
     if(!r.ok)return;
     const d=await r.json();
     if(d.version&&d.version!==BUILD_VERSION){
@@ -657,9 +677,9 @@ function b64encode(str){return b64encodeBytes(new TextEncoder().encode(str));}
 function b64decode(b64){const bin=atob(b64.replace(/\n/g,""));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));}
 async function gh(method,path,body){
   const url=`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`+(method==="GET"?"?t="+Date.now():"");
-  const r=await fetch(url,{method,cache:"no-store",
+  const r=await fetchWithTimeout(url,{method,cache:"no-store",
     headers:{Authorization:`Bearer ${token}`,Accept:"application/vnd.github+json","Content-Type":"application/json"},
-    body:body?JSON.stringify(body):undefined});
+    body:body?JSON.stringify(body):undefined},method==="GET"?10000:60000);
   if(!r.ok){const e=new Error("GitHub 返回 "+r.status+(r.status===401?"（令牌无效或过期）":r.status===404?"（仓库或文件不存在，检查令牌是否授权 image-data）":""));e.status=r.status;throw e;}
   return r.json();
 }
@@ -669,7 +689,10 @@ async function fetchFresh(){
   if(!Array.isArray(list))list=[];
   return{sha:d.sha,list};
 }
-async function load(){const f=await fetchFresh();sha=f.sha;images=f.list;}
+const CACHE_KEY="img_cache_v1";
+function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({sha,list:images,at:Date.now()}));}catch(e){}}
+function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");return c&&Array.isArray(c.list)?c:null;}catch(e){return null;}}
+async function load(){const f=await fetchFresh();sha=f.sha;images=f.list;saveCache();}
 let writeQueue=Promise.resolve();
 function persist(msg,mutator){
   const run=()=>writeWithRetry(msg,mutator);
@@ -683,10 +706,10 @@ async function writeWithRetry(msg,mutator){
     if(attempt)await new Promise(r=>setTimeout(r,400*attempt));
     const fresh=await fetchFresh();
     const next=mutator(fresh.list.map(f=>({...f})));
-    if(next===null){images=fresh.list;sha=fresh.sha;return{noop:true};}
+    if(next===null){images=fresh.list;sha=fresh.sha;saveCache();return{noop:true};}
     try{
       const d=await gh("PUT",PATH,{message:msg||"update images",content:b64encode(JSON.stringify(next,null,2)),sha:fresh.sha});
-      images=next;sha=d.content.sha;
+      images=next;sha=d.content.sha;saveCache();
       return{noop:false};
     }catch(e){lastErr=e;if(e.status!==409)throw e;}
   }
@@ -706,8 +729,8 @@ async function imageSrc(item){
   if(blobCache[item.file])return blobCache[item.file];
   if(srcInflight[item.file])return srcInflight[item.file];
   const p=(async()=>{
-    const r=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${item.file}`,{
-      headers:{Authorization:`Bearer ${token}`,Accept:"application/vnd.github.raw"}});
+    const r=await fetchWithTimeout(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${item.file}`,{
+      headers:{Authorization:`Bearer ${token}`,Accept:"application/vnd.github.raw"}},20000);
     if(!r.ok)throw new Error("取图失败 "+r.status);
     const url=URL.createObjectURL(await r.blob());
     blobCache[item.file]=url;
@@ -855,7 +878,7 @@ async function parseLink(url){
     let fallbackText="",fallbackSource="";
     for(const base of["https://api.fxtwitter.com/status/","https://api.vxtwitter.com/Twitter/status/"]){
       try{
-        const r=await fetch(base+m[2]);if(!r.ok)continue;
+        const r=await fetchWithTimeout(base+m[2],null,12000);if(!r.ok)continue;
         const d=await r.json();const t=d.tweet||d;
         const media=(t.media?.all||t.media_extended||t.media?.photos||[]).filter(x=>x.type==="photo"||x.type==="image"||/\.(jpe?g|png|webp)/i.test(x.url||""));
         const urls=[...new Set(media.map(x=>x.url).filter(Boolean))];
@@ -876,7 +899,7 @@ async function parseLink(url){
   }
   // 普通网页：og:image + og:title / og:description
   try{
-    const r=await fetch("https://api.allorigins.win/raw?url="+encodeURIComponent(url));
+    const r=await fetchWithTimeout("https://api.allorigins.win/raw?url="+encodeURIComponent(url),null,15000);
     if(r.ok){
       const doc=new DOMParser().parseFromString(await r.text(),"text/html");
       const raw=[...doc.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"],meta[property="og:image:url"]')].map(e=>e.content).filter(Boolean);
@@ -1022,7 +1045,7 @@ async function fetchImageBlob(url){
   let lastErr=null;
   for(const u of tries){
     try{
-      const r=await fetch(u);
+      const r=await fetchWithTimeout(u,null,20000);
       if(!r.ok)throw new Error("HTTP "+r.status);
       const b=await r.blob();
       if(!b.type.startsWith("image/")&&b.size<1024)throw new Error("不是图片");
@@ -2177,7 +2200,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(immersiveOpen&&!
 /* ---------- 连接 ---------- */
 $("disconnectBtn").onclick=()=>{
   if(!confirm("清除这台设备上保存的令牌？数据还在你的仓库里，不受影响。"))return;
-  localStorage.removeItem("img_token");location.reload();
+  localStorage.removeItem("img_token");localStorage.removeItem("img_cache_v1");location.reload();
 };
 $("connectBtn").onclick=async()=>{
   token=$("tokenInput").value.trim();
@@ -2186,15 +2209,55 @@ $("connectBtn").onclick=async()=>{
   try{await load();localStorage.setItem("img_token",token);start();}
   catch(e){$("setupStatus").textContent=e.message;$("setupStatus").style.color="var(--accent)";}
 };
+let appStarted=false,refreshing=false,bootFromCache=false;
+function showBoot(msg,isErr){
+  const c=$("bootCard");c.classList.remove("hidden");c.classList.toggle("err",!!isErr);
+  $("bootMsg").textContent=msg;
+  $("bootRetryBtn").classList.toggle("hidden",!isErr);
+}
+function applyLocalOverlays(){
+  // 刷新合并时保留本地未同步改动：待撤销删除 + 离线批注队列
+  if(pendingDelete){const it=images.find(x=>x.id===pendingDelete.item.id);if(it)it.deletedAt=pendingDelete.deletedAt;}
+  try{const q=JSON.parse(localStorage.getItem("img_annot_queue")||"[]");for(const op of q)applyAnnotOp(images,op);}catch(e){}
+}
 function start(){
   $("setup").classList.add("hidden");
+  $("bootCard").classList.add("hidden");
   $("app").classList.remove("hidden");
-  renderCatUI();render();if(activeTab==="random"&&activeImages().length){reviewStarted=true;shuffle();}else if(!activeImages().length)showReview(null);restoreQueue();flushAnnotQueue();cleanupTrash();
+  renderCatUI();render();
+  if(activeTab==="random"&&activeImages().length&&!reviewId){reviewStarted=true;shuffle();}
+  else if(!activeImages().length)showReview(null);
+  if(!appStarted){appStarted=true;restoreQueue();flushAnnotQueue();cleanupTrash();}
 }
+async function refreshData(manual){
+  // 只重新拉数据并重渲染，不整页 reload；后台队列独立运行，绝不中断/重复提交
+  if(refreshing||!token)return false;
+  refreshing=true;
+  document.querySelectorAll("[data-refresh]").forEach(b=>b.classList.add("spinning"));
+  try{
+    await load();applyLocalOverlays();start();
+    if(manual)showToast("已刷新，后台队列不受影响");
+    return true;
+  }catch(e){
+    if(!appStarted){
+      if(e.status===401||e.status===404){$("bootCard").classList.add("hidden");$("setup").classList.remove("hidden");$("setupStatus").textContent=e.message+" 请重新粘贴令牌。";}
+      else showBoot("加载失败："+e.message+"。点刷新重试，已提交的任务不会丢。",true);
+    }else if(manual)showToast("刷新失败："+esc(e.message)+"（后台队列继续跑，不受影响）");
+    else if(bootFromCache)showToast("网络不通，先显示本机缓存，点右上角 ↻ 重试");
+    return false;
+  }finally{
+    refreshing=false;
+    document.querySelectorAll("[data-refresh]").forEach(b=>b.classList.remove("spinning"));
+  }
+}
+document.querySelectorAll("[data-refresh]").forEach(b=>b.onclick=()=>refreshData(true));
+$("bootRetryBtn").onclick=()=>{showBoot("加载中…");refreshData(false);};
 (async()=>{
   if(!token){$("setup").classList.remove("hidden");return;}
-  try{await load();start();}
-  catch(e){$("setup").classList.remove("hidden");$("setupStatus").textContent=e.message+" 请重新粘贴令牌。";}
+  const cached=loadCache();
+  if(cached){images=cached.list;sha=cached.sha;applyLocalOverlays();bootFromCache=true;start();}
+  else showBoot("加载中…");
+  refreshData(false);
 })();
 </script>
 
