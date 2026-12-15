@@ -114,6 +114,15 @@ button:disabled{opacity:.45;cursor:default}
 .meta a{color:var(--accent);text-decoration:none;font-weight:600}
 h2{font-family:var(--serif);font-size:17px;letter-spacing:.14em;margin-bottom:14px}
 h2 #count{color:var(--muted);font-weight:400;font-size:13px;font-family:var(--sans)}
+.cat-chips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 4px}
+.cat-chip{border:1px solid var(--line,#ddd);background:var(--card);color:var(--ink2);border-radius:999px;padding:5px 13px;font-size:13px;cursor:pointer;transition:all .15s}
+.cat-chip:active{transform:scale(.96)}
+.cat-chip.on{background:var(--accent);border-color:var(--accent);color:#fff8ec;font-weight:600}
+.cat-chip .cat-n{opacity:.65;font-size:11.5px;margin-left:3px}
+.cat-label{font-size:12.5px;color:var(--accent);letter-spacing:.18em;font-weight:600;margin-top:14px}
+.cat-badge{display:inline-block;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:600}
+.cat-select{border:1px solid var(--line,#ddd);background:var(--card);color:var(--ink2);border-radius:999px;padding:4px 8px;font-size:12.5px;max-width:150px}
+.cat-batch{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 14px;font-size:13px;color:var(--ink2)}
 #searchInput{margin-bottom:16px;border-radius:999px;padding-left:18px}
 /* masonry-ish gallery */
 #gallery{columns:2;column-gap:14px}
@@ -488,6 +497,8 @@ button:active{transform:scale(.955)}
   <div class="card" id="uploadCard">
     <input type="url" id="urlInput" placeholder="粘贴图片链接，或推文 / 网页链接…也可以直接拖图片进来">
     <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-caption"><label for="captionInput">原文文字（自动抓取，可删改；没有也可以自己写）</label><textarea id="captionInput" rows="3" placeholder="推文 / 网页的文字会一起存下来…"></textarea></div><div class="pv-meta" id="previewMeta"></div></div>
+    <div class="cat-label">分类（可选，默认未分类）</div>
+    <div class="cat-chips" id="composerCatChips"></div>
     <div class="row">
       <input type="text" id="noteInput" placeholder="为什么好看（可选）">
     </div>
@@ -506,6 +517,7 @@ button:active{transform:scale(.955)}
   </div>
   <div class="card tab-panel" id="reviewCard" data-tab-panel="random">
     <div class="review-label">随机一张</div>
+    <div class="cat-chips" id="randomCatChips" style="margin-top:0"></div>
     <div class="review-stage" id="reviewStage">
       <button class="review-arrow prev" id="reviewPrevBtn" type="button" aria-label="上一张" title="上一张（←）">‹</button>
       <img id="reviewImg" alt="" class="review-img"><img id="reviewImg2" alt="" class="review-img"><div class="img-loading" id="reviewLoading"><i></i>加载中</div>
@@ -515,12 +527,15 @@ button:active{transform:scale(.955)}
     <div id="reviewCaption"></div>
     <div class="review-note" id="reviewNote"></div>
     <div class="meta" id="reviewMeta"></div>
+    <div class="cat-batch" id="reviewCatRow"></div>
     <div id="reviewAnnot"></div>
     <div class="review-actions"><button class="btn-ghost" id="shuffleBtn">换一张</button><button class="btn-ghost" id="immersiveBtn" type="button">沉浸浏览</button><button class="btn-danger hidden" id="reviewDeleteBtn" type="button">删除这张</button></div>
   </div>
   <div class="card tab-panel" id="galleryCard" data-tab-panel="gallery">
     <div class="gallery-head"><h2>全部图片 <span id="count"></span></h2><button class="btn-ghost trash-open" id="trashOpenBtn" type="button">回收站</button></div>
-    <input type="search" id="searchInput" placeholder="搜索原文文字 / 备注 / 出处…">
+    <input type="search" id="searchInput" placeholder="搜索原文文字 / 备注 / 出处 / 分类…">
+    <div class="cat-chips" id="galleryCatChips"></div>
+    <div class="cat-batch" id="galleryBatch"></div>
     <div id="gallery"></div>
     <div class="row">
       <button class="btn-ghost" id="exportBtn">导出清单</button>
@@ -571,11 +586,12 @@ button:active{transform:scale(.955)}
   <img id="lbImg" alt=""><div class="img-loading" id="lbLoading"><i></i>加载中</div>
   <div class="lb-caption-wrap" id="lbCaption"></div>
   <div class="lb-meta" id="lbMeta"></div>
+  <div class="cat-batch" id="lbCat" style="justify-content:center"></div>
   <div class="lb-annot-wrap" id="lbAnnot"></div>
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261214.2325";
+const BUILD_VERSION="20261215.1400";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -808,6 +824,7 @@ function resetSwitcher(view){
 }
 function metaHTML(f){
   let h=`<span>${fmtDate(f.created_at)}</span>`;
+  if(f.category)h+=`<span class="cat-badge">${esc(f.category)}</span>`;
   if(f.source)h+=`<span>${esc(f.source)}</span>`;
   if(f.url)h+=`<a href="${esc(f.url)}" target="_blank" rel="noopener">原文 ↗</a>`;
   if(!f.file)h+=`<span class="remote-tag">仅存链接</span>`;
@@ -1181,13 +1198,14 @@ async function restoreQueue(){
 function resetComposer(){
   $("urlInput").value="";$("noteInput").value="";$("sourceInput").value="";$("captionInput").value="";
   $("preview").style.display="none";$("previewGrid").innerHTML="";pending=null;
+  composerCategory="";renderCatUI();
   clearPendingFiles();
 }
 $("saveBtn").onclick=()=>{
   if(pendingFiles.length){
     const files=selectedFiles().map(f=>({file:f.file,name:f.name}));
     if(!files.length){setStatus("至少勾选一张图片。",true);return;}
-    const payload={kind:"files",files,note:$("noteInput").value.trim(),
+    const payload={kind:"files",files,note:$("noteInput").value.trim(),category:composerCategory,
       source:$("sourceInput").value.trim(),caption:$("captionInput").value.trim()};
     resetComposer();
     enqueueJob(payload);
@@ -1199,7 +1217,7 @@ $("saveBtn").onclick=()=>{
   if(parsing||!pending){
     // 还没解析完也直接入队，解析在后台任务里做，不阻塞下一批
     resetComposer();
-    enqueueJob({kind:"link",rawUrl,pageUrl:"",urls:null,note,source,caption:null,parsedSource:""});
+    enqueueJob({kind:"link",rawUrl,pageUrl:"",urls:null,note,source,caption:null,parsedSource:"",category:composerCategory});
     return;
   }
   const p=pending;
@@ -1209,10 +1227,11 @@ $("saveBtn").onclick=()=>{
   if(allUrls.length&&!urls.length){setStatus("至少勾选一张图片。",true);return;}
   if(!allUrls.length)urls=[""]; // 没找到图：只存链接本身
   resetComposer();
-  enqueueJob({kind:"link",rawUrl,pageUrl:p.url||rawUrl,urls,note,source,caption,parsedSource:p.source||""});
+  enqueueJob({kind:"link",rawUrl,pageUrl:p.url||rawUrl,urls,note,source,caption,parsedSource:p.source||"",category:composerCategory});
 };
 async function runLinkJob(job){
   const{note,source}=job.payload;
+  const category=(job.payload.category||"").trim();
   let{pageUrl,urls,caption}=job.payload;
   let parsedSource=job.payload.parsedSource||"";
   if(!urls){
@@ -1245,11 +1264,11 @@ async function runLinkJob(job){
       const existing=images.find(f=>f.url===pageUrl&&f.remote_url===imgUrl);
       if(existing){
         if(existing.deletedAt)restored++;else skipped++;
-        if((caption&&!existing.caption)||existing.deletedAt){
+        if((caption&&!existing.caption)||existing.deletedAt||(category&&categoryOf(existing)!==category)){
           let did=false,wasDeleted=!!existing.deletedAt;
           await persist("restore image",list=>{
             const e=list.find(f=>f.url===pageUrl&&f.remote_url===imgUrl);
-            if(e&&(e.deletedAt||(caption&&!e.caption))){delete e.deletedAt;if(caption&&!e.caption)e.caption=caption;did=true;return list;}
+            if(e&&(e.deletedAt||(caption&&!e.caption)||(category&&(e.category||"")!==category))){delete e.deletedAt;if(caption&&!e.caption)e.caption=caption;if(category)e.category=category;did=true;return list;}
             return null;
           });
           if(did){if(caption&&!existing.caption)filled++;render();}
@@ -1257,7 +1276,7 @@ async function runLinkJob(job){
         job.done=i+1;renderQueue();continue;
       }
       const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i;
-      const entry={id,note,caption,source:source||parsedSource||"",url:pageUrl,remote_url:imgUrl,
+      const entry={id,note,caption,source:source||parsedSource||"",url:pageUrl,remote_url:imgUrl,...(category?{category}:{}),
         file:"",created_at:new Date().toISOString(),submittedAt:job.payload.submittedAt||new Date().toISOString(),batchId:job.payload.batchId||job.id,review_count:0};
       if(imgUrl){
         job.message=`下载图片中…（${i+1}/${urls.length}）`;renderQueue();
@@ -1293,6 +1312,7 @@ async function runLinkJob(job){
 }
 async function runFilesJob(job){
   const{files,note,source,caption}=job.payload;
+  const category=(job.payload.category||"").trim();
   job.total=files.length;job.done=0;renderQueue();
   let saved=0,skipped=0,filled=0,restored=0,lastEntry=null;
   const summary=()=>{
@@ -1312,11 +1332,11 @@ async function runFilesJob(job){
       const existing=hash?images.find(f=>f.hash===hash):null;
       if(existing){
         if(existing.deletedAt)restored++;else skipped++;
-        if((caption&&!existing.caption)||existing.deletedAt){
+        if((caption&&!existing.caption)||existing.deletedAt||(category&&categoryOf(existing)!==category)){
           let did=false;
           await persist("restore image",list=>{
             const e=list.find(f=>f.hash===hash);
-            if(e&&(e.deletedAt||(caption&&!e.caption))){delete e.deletedAt;if(caption&&!e.caption)e.caption=caption;did=true;return list;}
+            if(e&&(e.deletedAt||(caption&&!e.caption)||(category&&(e.category||"")!==category))){delete e.deletedAt;if(caption&&!e.caption)e.caption=caption;if(category)e.category=category;did=true;return list;}
             return null;
           });
           if(did){if(caption&&!existing.caption)filled++;render();}
@@ -1329,7 +1349,7 @@ async function runFilesJob(job){
       job.message=`存入你的仓库中…（${i+1}/${files.length}）`;renderQueue();
       await gh("PUT",path,{message:"upload image "+id,
         content:b64encodeBytes(new Uint8Array(await blob.arrayBuffer()))});
-      const entry={id,note,caption,source:source||"本地上传",url:"",remote_url:"",
+      const entry={id,note,caption,source:source||"本地上传",url:"",remote_url:"",...(category?{category}:{}),
         file:path,hash,filename:name,size:blob.size,created_at:new Date().toISOString(),submittedAt:job.payload.submittedAt||new Date().toISOString(),batchId:job.payload.batchId||job.id,review_count:0};
       let duplicate=false,filledThis=false;
       await persist("upload image",list=>{
@@ -1504,6 +1524,7 @@ function renderStats(){
     `<h3>提交次数 · ${statsRange==="30"?"近30天按天":"全部按"+subSeries.unit}</h3>`+barsHTML(subSeries)+
     `<h3>解析最多的作者 / 出处</h3>`+rankHTML(authors,"张")+
     `<h3>每批图片数分布</h3>`+rankHTML(dist,"批")+
+    `<h3>分类分布</h3>`+rankHTML(topCounts(imgs,f=>categoryOf(f)||"未分类",20),"张")+
     `<h3>原文文字覆盖</h3>`+splitHTML(withCaption,imgs.length-withCaption,"有原文文字","没有")+
     `<h3>存储占用</h3>`+(knownSize.length
       ?`<div class="split-legend"><span>已记录大小的 ${knownSize.length} 张共 ${fmtBytes(sizeBytes)}${knownSize.length<imgs.length?"；其余 "+(imgs.length-knownSize.length)+" 张是旧数据，未记录大小，不做估算":""}</span></div>`
@@ -1527,7 +1548,8 @@ async function showReview(f,dir){
   if(!f){reviewId=null;preparedNextId=null;resetSwitcher(reviewView);
     $("reviewEmpty").classList.remove("hidden");
     $("reviewDeleteBtn").classList.add("hidden");syncReviewArrows();
-    $("reviewCaption").innerHTML="";$("reviewNote").textContent="";$("reviewMeta").innerHTML="";$("reviewAnnot").innerHTML="";
+    $("reviewCaption").innerHTML="";$("reviewNote").textContent="";$("reviewMeta").innerHTML="";$("reviewAnnot").innerHTML="";renderReviewCat(null);
+    $("reviewEmpty").textContent=activeImages().length?"这个分类里还没有图片，换个分类或先存几张。":"还没有图片，先存第一张吧。";
     if(immersiveOpen)closeImmersive();return;}
   $("reviewDeleteBtn").classList.remove("hidden");
   reviewId=f.id;
@@ -1539,13 +1561,14 @@ async function showReview(f,dir){
   $("reviewCaption").innerHTML=captionBlock(f.caption,false);
   $("reviewNote").textContent=f.note?("—— "+f.note):"";
   $("reviewMeta").innerHTML=metaHTML(f);
+  renderReviewCat(f);
   renderAnnotInto($("reviewAnnot"),f);
   if(immersiveOpen)renderImmersive(f,dir);
   schedulePreloads();
 }
 function pickRandom(excludeId){
-  let pool=activeImages().filter(f=>f.id!==excludeId);
-  if(!pool.length)pool=activeImages();
+  let pool=randomPool().filter(f=>f.id!==excludeId);
+  if(!pool.length)pool=randomPool();
   if(!pool.length)return null;
   const weights=pool.map(f=>1/(1+(f.review_count||0)));
   let r=Math.random()*weights.reduce((a,b)=>a+b,0),pick=pool[0];
@@ -1554,8 +1577,8 @@ function pickRandom(excludeId){
 }
 /* 提前选好下一张并在后台预加载+解码，按「下一张」时直接淡入，不等网络 */
 function prepareNext(){
-  if(activeImages().length<2){preparedNextId=null;return;}
-  const cur=activeImages().find(f=>f.id===preparedNextId);
+  if(randomPool().length<2){preparedNextId=null;return;}
+  const cur=randomPool().find(f=>f.id===preparedNextId);
   if(cur&&cur.id!==reviewId){preloadImage(cur).catch(()=>{});return;}
   const pick=pickRandom(reviewId);
   preparedNextId=pick?pick.id:null;
@@ -1573,8 +1596,8 @@ function schedulePreloads(){
   }
 }
 function shuffle(){
-  if(!activeImages().length)return showReview(null);
-  let pick=activeImages().find(f=>f.id===preparedNextId);
+  if(!randomPool().length)return showReview(null);
+  let pick=randomPool().find(f=>f.id===preparedNextId);
   if(!pick||pick.id===reviewId)pick=pickRandom(reviewId);
   preparedNextId=null;
   reviewHistory=reviewHistory.slice(0,reviewPos+1);
@@ -1691,12 +1714,15 @@ document.addEventListener("fullscreenchange",()=>{
 });
 /* ---------- 画廊 ---------- */
 function render(){
-  $("count").textContent="· "+activeImages().length+" 张";updateTrashBtn();
+  $("count").textContent="· "+activeImages().length+" 张";updateTrashBtn();renderCatUI();
   if(activeTab==="stats")renderStats();
   if(activeTab!=="gallery"){galleryDirty=true;return;}
   galleryDirty=false;
   const q=$("searchInput").value.trim().toLowerCase();
-  const items=[...activeImages()].reverse().filter(f=>!q||((f.caption||"")+" "+(f.note||"")+" "+(f.source||"")+" "+(f.url||"")+" "+(f.filename||"")+" "+(f.annotations||[]).map(a=>a.text).join(" ")).toLowerCase().includes(q));
+  const items=[...activeImages()].reverse().filter(f=>
+    (galleryCategory==="__all__"||categoryOf(f)===galleryCategory)&&
+    (!q||((f.caption||"")+" "+(f.note||"")+" "+(f.source||"")+" "+(f.url||"")+" "+(f.filename||"")+" "+(categoryOf(f)||"未分类")+" "+(f.annotations||[]).map(a=>a.text).join(" ")).toLowerCase().includes(q)));
+  galleryFilteredIds=items.map(f=>f.id);renderCatUI();
   const g=$("gallery");
   if(!items.length){g.innerHTML='<div class="empty">没有匹配的图片</div>';return;}
   g.innerHTML="";
@@ -1708,12 +1734,13 @@ function render(){
         ${f.note?`<div class="gnote">${esc(f.note)}</div>`:""}
         ${(f.annotations&&f.annotations.length)?`<div class="gnote" style="color:var(--accent)">批注 ${f.annotations.length} 条</div>`:""}
         <div class="meta">${metaHTML(f)}</div>
-        <div class="tools"><button class="btn-plain">删除</button></div>
+        <div class="tools">${catSelectHTML(f)} <button class="btn-plain">删除</button></div>
       </div>`;
     const img=div.querySelector("img");
     hydrateImg(img,f);
     img.onclick=()=>openLightbox(f);
     div.querySelector(".tools button").onclick=()=>delImage(f.id);
+    bindCatSelect(div);
     g.appendChild(div);
   }
 }
@@ -1723,6 +1750,138 @@ function showToast(html){
   const t=$("toast");t.innerHTML=html;t.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>t.classList.remove("show"),6500);
+}
+/* ---------- 分类（可选，默认未分类；旧数据无 category 视为未分类） ---------- */
+const PRESET_CATS=["设计灵感","PPT","数据可视化"];
+let composerCategory="";           // 上传时选的分类，""=未分类，每次提交后重置
+let galleryCategory="__all__";     // 画廊筛选
+let randomCategory="__all__";      // 随机抽取范围
+function categoryOf(f){return (f.category||"").trim();}
+function allCategories(){
+  const set=new Set(PRESET_CATS);
+  for(const f of images){const c=categoryOf(f);if(c)set.add(c);}
+  return [...set];
+}
+function catCounts(){
+  const m={};let un=0;
+  for(const f of activeImages()){const c=categoryOf(f);if(c)m[c]=(m[c]||0)+1;else un++;}
+  return{map:m,unclassified:un,total:activeImages().length};
+}
+function chipsHTML(current,opts){
+  // opts: {all:bool, counts:bool, custom:bool}
+  const{map,unclassified,total}=catCounts();
+  const chip=(val,label,n)=>`<button type="button" class="cat-chip${current===val?" on":""}" data-cat="${esc(val)}">${esc(label)}${opts.counts&&n!==undefined?`<span class="cat-n">${n}</span>`:""}</button>`;
+  let h="";
+  if(opts.all)h+=chip("__all__","全部",total);
+  h+=chip("","未分类",unclassified);
+  for(const c of allCategories())h+=chip(c,c,map[c]||0);
+  if(opts.custom)h+=`<button type="button" class="cat-chip" data-cat="__custom__">＋ 自定义</button>`;
+  return h;
+}
+function renderCatUI(){
+  const cc=$("composerCatChips");
+  if(cc){cc.innerHTML=chipsHTML(composerCategory,{counts:false,custom:true});
+    cc.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{
+      if(b.dataset.cat==="__custom__"){
+        const name=(prompt("新分类名（比如：科研配图）")||"").trim();
+        if(name)composerCategory=name;
+      }else composerCategory=b.dataset.cat;
+      renderCatUI();
+    });}
+  const gc=$("galleryCatChips");
+  if(gc){gc.innerHTML=chipsHTML(galleryCategory,{all:true,counts:true});
+    gc.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{galleryCategory=b.dataset.cat;render();});}
+  const rc=$("randomCatChips");
+  if(rc){rc.innerHTML=chipsHTML(randomCategory,{all:true,counts:true});
+    rc.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{
+      if(randomCategory===b.dataset.cat)return;
+      randomCategory=b.dataset.cat;preparedNextId=null;renderCatUI();
+      if(randomPool().length)shuffle();else showReview(null);
+    });}
+  renderGalleryBatch();
+}
+function randomPool(){
+  const all=activeImages();
+  if(randomCategory==="__all__")return all;
+  return all.filter(f=>categoryOf(f)===randomCategory);
+}
+function catSelectHTML(f){
+  const cur=categoryOf(f);
+  const opts=["",...allCategories()];
+  if(cur&&!opts.includes(cur))opts.push(cur);
+  return `<label>分类 <select class="cat-select" data-cat-select="${f.id}">`+
+    opts.map(c=>`<option value="${esc(c)}"${c===cur?" selected":""}>${c?esc(c):"未分类"}</option>`).join("")+
+    `<option value="__custom__">＋ 自定义…</option></select></label>`;
+}
+function bindCatSelect(root){
+  if(!root)return;
+  root.querySelectorAll("[data-cat-select]").forEach(sel=>{
+    sel.onchange=()=>{
+      let val=sel.value;
+      if(val==="__custom__"){
+        val=(prompt("新分类名（比如：科研配图）")||"").trim();
+        if(!val){renderCatUI();refreshCatViews();return;}
+      }
+      setCategory([sel.dataset.catSelect],val);
+    };
+  });
+}
+function refreshCatViews(){
+  renderCatUI();
+  const rf=images.find(x=>x.id===reviewId);
+  if(rf){$("reviewMeta").innerHTML=metaHTML(rf);renderReviewCat(rf);}
+  if(lightboxId&&$("lightbox").classList.contains("open")){
+    const lf=images.find(x=>x.id===lightboxId);
+    if(lf){$("lbMeta").innerHTML=(lf.note?esc(lf.note)+"<br>":"")+metaHTML(lf);renderLbCat(lf);}
+  }
+  if(activeTab==="gallery")render();else galleryDirty=true;
+  if(activeTab==="stats")renderStats();
+}
+function renderReviewCat(f){
+  const row=$("reviewCatRow");if(!row)return;
+  row.innerHTML=f?catSelectHTML(f):"";
+  bindCatSelect(row);
+}
+function renderLbCat(f){
+  const row=$("lbCat");if(!row)return;
+  row.innerHTML=f?catSelectHTML(f):"";
+  bindCatSelect(row);
+}
+async function setCategory(ids,cat){
+  const idset=new Set(ids);
+  for(const f of images)if(idset.has(f.id)){if(cat)f.category=cat;else delete f.category;}
+  refreshCatViews();
+  try{
+    await persist("set category",list=>{
+      let changed=false;
+      for(const f of list)if(idset.has(f.id)){
+        if(cat&&f.category!==cat){f.category=cat;changed=true;}
+        if(!cat&&f.category){delete f.category;changed=true;}
+      }
+      return changed?list:null;
+    });
+    showToast(ids.length>1?`已把 ${ids.length} 张改为「${cat||"未分类"}」`:`已改为「${cat||"未分类"}」`);
+  }catch(e){showToast("分类保存失败："+esc(e.message));}
+  refreshCatViews();
+}
+let galleryFilteredIds=[];
+function renderGalleryBatch(){
+  const el=$("galleryBatch");if(!el)return;
+  const n=galleryFilteredIds.length;
+  if(!n){el.innerHTML="";return;}
+  const opts=["",...allCategories()];
+  el.innerHTML=`<span>当前筛选 ${n} 张，批量改分类为</span>
+    <select class="cat-select" id="batchCatSelect">${opts.map(c=>`<option value="${esc(c)}">${c?esc(c):"未分类"}</option>`).join("")}<option value="__custom__">＋ 自定义…</option></select>
+    <button type="button" class="btn-ghost" id="batchCatApply">应用到这 ${n} 张</button>`;
+  $("batchCatApply").onclick=()=>{
+    let val=$("batchCatSelect").value;
+    if(val==="__custom__"){
+      val=(prompt("新分类名（比如：科研配图）")||"").trim();
+      if(!val)return;
+    }
+    if(!confirm(`把当前筛选的 ${n} 张图片分类改为「${val||"未分类"}」？`))return;
+    setCategory([...galleryFilteredIds],val);
+  };
 }
 /* ---------- 回收站：软删除保留 7 天 ---------- */
 const TRASH_DAYS=7;
@@ -1865,7 +2024,7 @@ $("reviewDeleteBtn").onclick=()=>{if(reviewId)requestDelete(reviewId);};
 $("searchInput").addEventListener("input",render);
 $("exportBtn").onclick=()=>{
   const md="# 图片收件箱\n\n"+[...activeImages()].reverse().map(f=>
-    `- ${fmtDate(f.created_at)}${f.note?" · "+f.note:""}${f.source?" · "+f.source:""}${f.url?" · [原文]("+f.url+")":""}${f.file?" · 文件 "+f.file:" · 仅链接"}${f.caption?"\n"+f.caption.split("\n").map(l=>"  > "+l).join("\n"):""}${(f.annotations&&f.annotations.length)?"\n"+f.annotations.map(a=>"  - 批注 "+fmtDate(a.created_at)+"："+a.text).join("\n"):""}`).join("\n")+"\n";
+    `- ${fmtDate(f.created_at)} · 【${categoryOf(f)||"未分类"}】${f.note?" · "+f.note:""}${f.source?" · "+f.source:""}${f.url?" · [原文]("+f.url+")":""}${f.file?" · 文件 "+f.file:" · 仅链接"}${f.caption?"\n"+f.caption.split("\n").map(l=>"  > "+l).join("\n"):""}${(f.annotations&&f.annotations.length)?"\n"+f.annotations.map(a=>"  - 批注 "+fmtDate(a.created_at)+"："+a.text).join("\n"):""}`).join("\n")+"\n";
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([md],{type:"text/markdown"}));
   a.download="images.md";a.click();URL.revokeObjectURL(a.href);
@@ -1958,6 +2117,7 @@ async function openLightbox(f){
   const lb=$("lightbox");lb.classList.add("open");
   $("lbCaption").innerHTML=captionBlock(f.caption,true);
   $("lbMeta").innerHTML=(f.note?esc(f.note)+"<br>":"")+metaHTML(f);
+  renderLbCat(f);
   renderAnnotInto($("lbAnnot"),f);
   const img=$("lbImg");
   if(img.dataset.imgId===f.id&&img.getAttribute("src")){img.style.opacity="1";return;}
@@ -1991,7 +2151,7 @@ $("connectBtn").onclick=async()=>{
 function start(){
   $("setup").classList.add("hidden");
   $("app").classList.remove("hidden");
-  render();if(activeTab==="random"&&activeImages().length){reviewStarted=true;shuffle();}else if(!activeImages().length)showReview(null);restoreQueue();flushAnnotQueue();cleanupTrash();
+  renderCatUI();render();if(activeTab==="random"&&activeImages().length){reviewStarted=true;shuffle();}else if(!activeImages().length)showReview(null);restoreQueue();flushAnnotQueue();cleanupTrash();
 }
 (async()=>{
   if(!token){$("setup").classList.remove("hidden");return;}
