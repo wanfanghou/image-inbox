@@ -620,7 +620,7 @@ button:active{transform:scale(.955)}
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.1800";
+const BUILD_VERSION="20261215.1900";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -2071,7 +2071,7 @@ function showToast(html){
   toastTimer=setTimeout(()=>t.classList.remove("show"),6500);
 }
 /* ---------- 分类（可选，默认未分类；旧数据无 category 视为未分类） ---------- */
-const PRESET_CATS=["设计灵感","PPT","数据可视化"];
+const PRESET_CATS=["设计灵感","UI/交互","PPT","数据可视化","穿搭"];
 let composerCategory="";           // 上传时选的分类，""=未分类，每次提交后重置
 let galleryCategory="__all__";     // 画廊筛选
 let randomCategory="__all__";      // 随机抽取范围
