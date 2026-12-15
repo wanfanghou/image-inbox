@@ -333,14 +333,16 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 #lbImg{transition:opacity .3s ease}
 .imm-ui{transition:opacity .35s}
 #immersive.idle .imm-ui{opacity:0;pointer-events:none}
-.imm-top{position:absolute;top:max(14px,env(safe-area-inset-top));left:16px;right:16px;display:flex;gap:10px;z-index:3;justify-content:flex-end;flex-wrap:wrap}
+.imm-top{position:absolute;top:max(14px,env(safe-area-inset-top));left:16px;right:16px;display:flex;gap:10px;z-index:40;justify-content:flex-end;flex-wrap:wrap}
 .imm-cat-wrap{position:relative}
-.imm-cat-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:5;width:max-content;max-width:min(340px,calc(100vw - 32px));display:flex;flex-wrap:wrap;gap:7px;padding:12px;border-radius:18px;background:rgba(22,18,14,.85);border:1px solid rgba(243,234,217,.25);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 12px 36px rgba(0,0,0,.45)}
+.imm-cat-menu{position:fixed;top:0;left:12px;z-index:90;width:max-content;max-width:min(340px,calc(100vw - 24px));box-sizing:border-box;display:flex;flex-wrap:wrap;gap:7px;padding:12px;border-radius:18px;background:rgba(22,18,14,.85);border:1px solid rgba(243,234,217,.25);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 12px 36px rgba(0,0,0,.45)}
 .imm-cat-menu .cat-chip{background:rgba(255,255,255,.07);border-color:rgba(243,234,217,.3);color:#ece2cf}
 .imm-cat-menu .cat-chip.on{background:var(--accent);border-color:var(--accent);color:#fff8ec}
 @media(max-width:480px){.imm-top{gap:7px}.imm-btn{padding:8px 12px;font-size:13px}}
 .imm-btn{white-space:nowrap;background:rgba(24,20,16,.55);color:#f3ead9;border:1px solid rgba(243,234,217,.28);backdrop-filter:blur(8px);border-radius:999px;padding:9px 16px;font-size:14px;font-weight:600;letter-spacing:.06em}
 .imm-btn:hover{background:rgba(176,58,46,.75)}
+.imm-btn.on{background:var(--accent);border-color:var(--accent);color:#fff8ec}
+.btn-ghost.on{background:var(--accent);border-color:var(--accent);color:#fff8ec}
 .imm-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:48px;height:48px;border-radius:999px;padding:0;display:grid;place-items:center;font-size:24px;line-height:1;background:rgba(24,20,16,.45);color:#f3ead9;border:1px solid rgba(243,234,217,.25);backdrop-filter:blur(8px)}
 .imm-arrow:active{transform:translateY(-50%) scale(.94)}
 .imm-arrow.prev{left:16px}.imm-arrow.next{right:16px}
@@ -556,7 +558,7 @@ button:active{transform:scale(.955)}
     <div class="meta" id="reviewMeta"></div>
     <div class="cat-batch" id="reviewCatRow"></div>
     <div id="reviewAnnot"></div>
-    <div class="review-actions"><button class="btn-ghost" id="shuffleBtn">换一张</button><button class="btn-ghost" id="immersiveBtn" type="button">沉浸浏览</button><button class="btn-danger hidden" id="reviewDeleteBtn" type="button">删除这张</button></div>
+    <div class="review-actions"><button class="btn-ghost" id="shuffleBtn">换一张</button><button class="btn-ghost" id="reviewPlayBtn" type="button" aria-pressed="false">▶ 自动翻页</button><button class="btn-ghost" id="reviewIntervalBtn" type="button" title="切换自动翻页间隔">10 秒</button><button class="btn-ghost" id="immersiveBtn" type="button">沉浸浏览</button><button class="btn-danger hidden" id="reviewDeleteBtn" type="button">删除这张</button></div>
   </div>
   <div class="card tab-panel" id="galleryCard" data-tab-panel="gallery">
     <div class="gallery-head"><h2>全部图片 <span id="count"></span></h2><button class="btn-ghost trash-open" id="trashOpenBtn" type="button">回收站</button></div>
@@ -601,7 +603,7 @@ button:active{transform:scale(.955)}
   <img id="immersiveImg" alt="" class="imm-img"><img id="immersiveImg2" alt="" class="imm-img"><div class="img-loading" id="immLoading"><i></i>加载中</div>
   <div class="imm-ui imm-top">
     <span class="imm-cat-wrap"><button class="imm-btn" id="immCatBtn" type="button" aria-haspopup="true" aria-expanded="false">分类：未分类 ▾</button><span class="imm-cat-menu hidden" id="immCatMenu" role="menu"></span></span>
-    <button class="imm-btn" id="immAnnotBtn" type="button">批注</button>
+    <button class="imm-btn" id="immPlayBtn" type="button" aria-pressed="false">▶ 自动翻页</button><button class="imm-btn" id="immIntervalBtn" type="button" title="切换自动翻页间隔">10 秒</button><button class="imm-btn" id="immAnnotBtn" type="button">批注</button>
     <button class="imm-btn" id="immDeleteBtn" type="button">删除这张</button>
     <button class="imm-btn" id="immExitBtn" type="button">退出 ✕</button>
   </div>
@@ -620,7 +622,7 @@ button:active{transform:scale(.955)}
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.2000";
+const BUILD_VERSION="20261215.2200";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -674,6 +676,7 @@ function activateTab(name,opts={}){
   if(name==="gallery"&&galleryDirty&&typeof render==="function")render();
   if(name==="stats"&&typeof renderStats==="function")renderStats();
   if(name==="random"&&!reviewStarted&&activeImages().length){reviewStarted=true;shuffle();}
+  try{scheduleAutoPlay();}catch(e){}
   if(opts.scroll)window.scrollTo({top:0,behavior:"smooth"});
 }
 document.querySelectorAll(".tab-btn").forEach(b=>b.addEventListener("click",()=>activateTab(b.dataset.tab,{push:true,scroll:true})));
@@ -1951,7 +1954,7 @@ function shuffle(){
     return list;
   }).catch(()=>{});
 }
-$("shuffleBtn").onclick=shuffle;
+$("shuffleBtn").onclick=()=>{shuffle();scheduleAutoPlay();};
 function reviewStep(dir){
   if(dir<0){
     if(reviewPos<=0)return;
@@ -1966,8 +1969,8 @@ function reviewStep(dir){
     else shuffle();
   }
 }
-$("reviewPrevBtn").onclick=()=>reviewStep(-1);
-$("reviewNextBtn").onclick=()=>reviewStep(1);
+$("reviewPrevBtn").onclick=()=>{reviewStep(-1);scheduleAutoPlay();};
+$("reviewNextBtn").onclick=()=>{reviewStep(1);scheduleAutoPlay();};
 document.addEventListener("keydown",e=>{
   if((activeTab!=="random"&&!immersiveOpen)||$("lightbox").classList.contains("open"))return;
   const ae=document.activeElement;
@@ -1985,6 +1988,47 @@ $("reviewStage").addEventListener("touchend",e=>{
   swipeX=swipeY=null;
   if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.4)reviewStep(dx<0?1:-1);
 },{passive:true});
+/* ---------- 自动翻页（默认关，沉浸与随机页共用） ---------- */
+let autoPlay=false,autoInterval=10,autoTimer=null;
+try{autoPlay=localStorage.getItem("img_autoplay")==="1";const iv=parseInt(localStorage.getItem("img_autoplay_interval")||"10",10);if([5,10,30].includes(iv))autoInterval=iv;}catch(e){}
+function autoPlayBlocked(){
+  if(document.hidden)return true;
+  if($("lightbox").classList.contains("open"))return true;
+  if(immersiveOpen){
+    if(!$("immCatMenu").classList.contains("hidden"))return true;
+    if(!$("immAnnotPanel").classList.contains("hidden"))return true;
+    return false;
+  }
+  return activeTab!=="random";
+}
+function syncAutoPlayUI(){
+  [["immPlayBtn"],["reviewPlayBtn"]].forEach(([id])=>{const b=$(id);if(!b)return;b.textContent=autoPlay?"⏸ 暂停":"▶ 自动翻页";b.classList.toggle("on",autoPlay);b.setAttribute("aria-pressed",autoPlay?"true":"false");});
+  [["immIntervalBtn"],["reviewIntervalBtn"]].forEach(([id])=>{const b=$(id);if(b)b.textContent=autoInterval+" 秒";});
+}
+function scheduleAutoPlay(){
+  clearTimeout(autoTimer);autoTimer=null;
+  syncAutoPlayUI();
+  if(!autoPlay)return;
+  autoTimer=setTimeout(()=>{
+    if(!autoPlay)return;
+    if(autoPlayBlocked()){scheduleAutoPlay();return;}
+    reviewStep(1);
+    scheduleAutoPlay();
+  },autoInterval*1000);
+}
+function setAutoPlay(on){
+  autoPlay=!!on;
+  try{localStorage.setItem("img_autoplay",autoPlay?"1":"0");}catch(e){}
+  scheduleAutoPlay();
+  showToast(autoPlay?("自动翻页已开，每 "+autoInterval+" 秒一张"):"自动翻页已暂停");
+}
+function cycleAutoInterval(){
+  autoInterval=autoInterval===5?10:(autoInterval===10?30:5);
+  try{localStorage.setItem("img_autoplay_interval",String(autoInterval));}catch(e){}
+  scheduleAutoPlay();
+  showToast("自动翻页间隔："+autoInterval+" 秒");
+}
+document.addEventListener("visibilitychange",()=>scheduleAutoPlay());
 /* ---------- 沉浸浏览 ---------- */
 let immersiveOpen=false,immIdleTimer=null,immWasFullscreen=false;
 async function renderImmersive(f,dir){
@@ -2009,9 +2053,19 @@ function updateImmCatBtn(f){
   const b=$("immCatBtn");if(!b)return;
   b.textContent="分类："+((f&&categoryOf(f))||"未分类")+" ▾";
 }
+function positionImmCatMenu(){
+  const m=$("immCatMenu"),b=$("immCatBtn");if(!m||!b||m.classList.contains("hidden"))return;
+  const r=b.getBoundingClientRect(),mw=m.offsetWidth;
+  const left=Math.max(12,Math.min(r.left,window.innerWidth-mw-12));
+  m.style.left=left+"px";
+  m.style.top=(r.bottom+8)+"px";
+}
+window.addEventListener("resize",positionImmCatMenu);
 function closeImmCatMenu(){
-  const m=$("immCatMenu");if(m)m.classList.add("hidden");
+  const m=$("immCatMenu");const wasOpen=m&&!m.classList.contains("hidden");
+  if(m)m.classList.add("hidden");
   const b=$("immCatBtn");if(b)b.setAttribute("aria-expanded","false");
+  if(wasOpen)scheduleAutoPlay();
 }
 function toggleImmCatMenu(){
   const m=$("immCatMenu"),f=images.find(x=>x.id===reviewId);
@@ -2030,13 +2084,15 @@ function toggleImmCatMenu(){
   });
   m.classList.remove("hidden");
   $("immCatBtn").setAttribute("aria-expanded","true");
+  positionImmCatMenu();
+  scheduleAutoPlay(); // 菜单打开时暂停计时
   immPoke();
 }
 async function openImmersive(){
   const f=images.find(x=>x.id===reviewId);if(!f)return;
   immersiveOpen=true;
   $("immersive").classList.add("open");
-  renderImmersive(f);immPoke();
+  renderImmersive(f);immPoke();scheduleAutoPlay();
   try{
     if(document.documentElement.requestFullscreen&&!document.fullscreenElement){
       await document.documentElement.requestFullscreen();immWasFullscreen=true;
@@ -2047,20 +2103,26 @@ async function closeImmersive(){
   immersiveOpen=false;immWasFullscreen=false;
   clearTimeout(immIdleTimer);
   $("immersive").classList.remove("open","idle");
-  $("immAnnotPanel").classList.add("hidden");closeImmCatMenu();
+  $("immAnnotPanel").classList.add("hidden");closeImmCatMenu();scheduleAutoPlay();
   try{if(document.fullscreenElement)await document.exitFullscreen();}catch(e){}
 }
 $("immersiveBtn").onclick=openImmersive;
 $("immExitBtn").onclick=closeImmersive;
-$("immPrevBtn").onclick=()=>{reviewStep(-1);immPoke();};
-$("immNextBtn").onclick=()=>{reviewStep(1);immPoke();};
+$("immPrevBtn").onclick=()=>{reviewStep(-1);scheduleAutoPlay();immPoke();};
+$("immNextBtn").onclick=()=>{reviewStep(1);scheduleAutoPlay();immPoke();};
 $("immDeleteBtn").onclick=()=>{if(reviewId){requestDelete(reviewId);immPoke();}};
 $("immCatBtn").onclick=toggleImmCatMenu;
+$("immPlayBtn").onclick=()=>{setAutoPlay(!autoPlay);immPoke();};
+$("immIntervalBtn").onclick=()=>{cycleAutoInterval();immPoke();};
+$("reviewPlayBtn").onclick=()=>setAutoPlay(!autoPlay);
+$("reviewIntervalBtn").onclick=cycleAutoInterval;
+scheduleAutoPlay();
 $("immAnnotBtn").onclick=()=>{
   closeImmCatMenu();
   const panel=$("immAnnotPanel"),f=images.find(x=>x.id===reviewId);
   panel.classList.toggle("hidden");
   if(f&&!panel.classList.contains("hidden"))renderAnnotInto(panel,f);
+  scheduleAutoPlay();
   immPoke();
 };
 $("immersive").addEventListener("mousemove",immPoke);
@@ -2079,7 +2141,7 @@ $("immersive").addEventListener("touchend",e=>{
   if(immSwipeX===null)return;
   const t=e.changedTouches[0],dx=t.clientX-immSwipeX,dy=t.clientY-immSwipeY;
   immSwipeX=immSwipeY=null;
-  if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.4){reviewStep(dx<0?1:-1);immPoke();}
+  if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.4){reviewStep(dx<0?1:-1);scheduleAutoPlay();immPoke();}
 },{passive:true});
 document.addEventListener("fullscreenchange",()=>{
   if(immersiveOpen&&immWasFullscreen&&!document.fullscreenElement)closeImmersive();
