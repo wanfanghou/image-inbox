@@ -314,8 +314,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;m
 #lbImg{transition:opacity .3s ease}
 .imm-ui{transition:opacity .35s}
 #immersive.idle .imm-ui{opacity:0;pointer-events:none}
-.imm-top{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px;display:flex;gap:10px;z-index:3}
-.imm-btn{background:rgba(24,20,16,.55);color:#f3ead9;border:1px solid rgba(243,234,217,.28);backdrop-filter:blur(8px);border-radius:999px;padding:9px 16px;font-size:14px;font-weight:600;letter-spacing:.06em}
+.imm-top{position:absolute;top:max(14px,env(safe-area-inset-top));left:16px;right:16px;display:flex;gap:10px;z-index:3;justify-content:flex-end;flex-wrap:wrap}
+.imm-cat-wrap{position:relative}
+.imm-cat-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:5;width:max-content;max-width:min(340px,calc(100vw - 32px));display:flex;flex-wrap:wrap;gap:7px;padding:12px;border-radius:18px;background:rgba(22,18,14,.85);border:1px solid rgba(243,234,217,.25);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 12px 36px rgba(0,0,0,.45)}
+.imm-cat-menu .cat-chip{background:rgba(255,255,255,.07);border-color:rgba(243,234,217,.3);color:#ece2cf}
+.imm-cat-menu .cat-chip.on{background:var(--accent);border-color:var(--accent);color:#fff8ec}
+@media(max-width:480px){.imm-top{gap:7px}.imm-btn{padding:8px 12px;font-size:13px}}
+.imm-btn{white-space:nowrap;background:rgba(24,20,16,.55);color:#f3ead9;border:1px solid rgba(243,234,217,.28);backdrop-filter:blur(8px);border-radius:999px;padding:9px 16px;font-size:14px;font-weight:600;letter-spacing:.06em}
 .imm-btn:hover{background:rgba(176,58,46,.75)}
 .imm-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:48px;height:48px;border-radius:999px;padding:0;display:grid;place-items:center;font-size:24px;line-height:1;background:rgba(24,20,16,.45);color:#f3ead9;border:1px solid rgba(243,234,217,.25);backdrop-filter:blur(8px)}
 .imm-arrow:active{transform:translateY(-50%) scale(.94)}
@@ -572,6 +577,7 @@ button:active{transform:scale(.955)}
 <div id="immersive" role="dialog" aria-label="沉浸浏览">
   <img id="immersiveImg" alt="" class="imm-img"><img id="immersiveImg2" alt="" class="imm-img"><div class="img-loading" id="immLoading"><i></i>加载中</div>
   <div class="imm-ui imm-top">
+    <span class="imm-cat-wrap"><button class="imm-btn" id="immCatBtn" type="button" aria-haspopup="true" aria-expanded="false">分类：未分类 ▾</button><span class="imm-cat-menu hidden" id="immCatMenu" role="menu"></span></span>
     <button class="imm-btn" id="immAnnotBtn" type="button">批注</button>
     <button class="imm-btn" id="immDeleteBtn" type="button">删除这张</button>
     <button class="imm-btn" id="immExitBtn" type="button">退出 ✕</button>
@@ -591,7 +597,7 @@ button:active{transform:scale(.955)}
 </div>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.1400";
+const BUILD_VERSION="20261215.1500";
 let updateBannerShown=false;
 async function checkForUpdate(){
   if(updateBannerShown)return;
@@ -1652,6 +1658,7 @@ async function renderImmersive(f,dir){
   const res=await switchImage(immView,f,dir);
   if(res.stale)return;
   if(!res.ok)showToast("这张图片加载失败："+esc(res.error?res.error.message:"未知错误"));
+  updateImmCatBtn(f);closeImmCatMenu();
   $("immCaption").innerHTML=captionBlock(f.caption,false);
   $("immMeta").innerHTML=(f.note?`<span>—— ${esc(f.note)}</span>`:"")+metaHTML(f);
   if(!$("immAnnotPanel").classList.contains("hidden"))renderAnnotInto($("immAnnotPanel"),f);
@@ -1661,7 +1668,35 @@ async function renderImmersive(f,dir){
 function immPoke(){
   const el=$("immersive");el.classList.remove("idle");
   clearTimeout(immIdleTimer);
+  if(!$("immCatMenu").classList.contains("hidden"))return; // 分类菜单打开时不自动隐藏
   immIdleTimer=setTimeout(()=>{if(immersiveOpen)el.classList.add("idle");},2800);
+}
+function updateImmCatBtn(f){
+  const b=$("immCatBtn");if(!b)return;
+  b.textContent="分类："+((f&&categoryOf(f))||"未分类")+" ▾";
+}
+function closeImmCatMenu(){
+  const m=$("immCatMenu");if(m)m.classList.add("hidden");
+  const b=$("immCatBtn");if(b)b.setAttribute("aria-expanded","false");
+}
+function toggleImmCatMenu(){
+  const m=$("immCatMenu"),f=images.find(x=>x.id===reviewId);
+  if(!m.classList.contains("hidden")){closeImmCatMenu();immPoke();return;}
+  $("immAnnotPanel").classList.add("hidden");
+  m.innerHTML=chipsHTML(f?categoryOf(f):"",{counts:false,custom:true});
+  m.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{
+    let val=b.dataset.cat;
+    if(val==="__custom__"){
+      val=(prompt("新分类名（比如：科研配图）")||"").trim();
+      if(!val)return;
+    }
+    closeImmCatMenu();
+    if(reviewId){setCategory([reviewId],val);const rf=images.find(x=>x.id===reviewId);updateImmCatBtn(rf);}
+    immPoke();
+  });
+  m.classList.remove("hidden");
+  $("immCatBtn").setAttribute("aria-expanded","true");
+  immPoke();
 }
 async function openImmersive(){
   const f=images.find(x=>x.id===reviewId);if(!f)return;
@@ -1678,7 +1713,7 @@ async function closeImmersive(){
   immersiveOpen=false;immWasFullscreen=false;
   clearTimeout(immIdleTimer);
   $("immersive").classList.remove("open","idle");
-  $("immAnnotPanel").classList.add("hidden");
+  $("immAnnotPanel").classList.add("hidden");closeImmCatMenu();
   try{if(document.fullscreenElement)await document.exitFullscreen();}catch(e){}
 }
 $("immersiveBtn").onclick=openImmersive;
@@ -1686,7 +1721,9 @@ $("immExitBtn").onclick=closeImmersive;
 $("immPrevBtn").onclick=()=>{reviewStep(-1);immPoke();};
 $("immNextBtn").onclick=()=>{reviewStep(1);immPoke();};
 $("immDeleteBtn").onclick=()=>{if(reviewId){requestDelete(reviewId);immPoke();}};
+$("immCatBtn").onclick=toggleImmCatMenu;
 $("immAnnotBtn").onclick=()=>{
+  closeImmCatMenu();
   const panel=$("immAnnotPanel"),f=images.find(x=>x.id===reviewId);
   panel.classList.toggle("hidden");
   if(f&&!panel.classList.contains("hidden"))renderAnnotInto(panel,f);
@@ -1694,6 +1731,7 @@ $("immAnnotBtn").onclick=()=>{
 };
 $("immersive").addEventListener("mousemove",immPoke);
 $("immersive").addEventListener("click",e=>{
+  if(!$("immCatMenu").classList.contains("hidden")&&!e.target.closest(".imm-cat-wrap")){closeImmCatMenu();immPoke();return;}
   if(e.target.closest("button,a,summary"))return;
   const el=$("immersive");
   if(el.classList.contains("idle"))immPoke();
@@ -1829,7 +1867,7 @@ function bindCatSelect(root){
 function refreshCatViews(){
   renderCatUI();
   const rf=images.find(x=>x.id===reviewId);
-  if(rf){$("reviewMeta").innerHTML=metaHTML(rf);renderReviewCat(rf);}
+  if(rf){$("reviewMeta").innerHTML=metaHTML(rf);renderReviewCat(rf);updateImmCatBtn(rf);}
   if(lightboxId&&$("lightbox").classList.contains("open")){
     const lf=images.find(x=>x.id===lightboxId);
     if(lf){$("lbMeta").innerHTML=(lf.note?esc(lf.note)+"<br>":"")+metaHTML(lf);renderLbCat(lf);}
@@ -2135,7 +2173,7 @@ async function openLightbox(f){
 }
 $("lbClose").onclick=()=>$("lightbox").classList.remove("open");
 $("lightbox").addEventListener("click",e=>{if(e.target.id==="lightbox")$("lightbox").classList.remove("open");});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(immersiveOpen)closeImmersive();else $("lightbox").classList.remove("open");}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(immersiveOpen&&!$("immCatMenu").classList.contains("hidden")){closeImmCatMenu();immPoke();}else if(immersiveOpen)closeImmersive();else $("lightbox").classList.remove("open");}});
 /* ---------- 连接 ---------- */
 $("disconnectBtn").onclick=()=>{
   if(!confirm("清除这台设备上保存的令牌？数据还在你的仓库里，不受影响。"))return;
