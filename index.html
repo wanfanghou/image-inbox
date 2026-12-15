@@ -635,6 +635,7 @@ button:active{transform:scale(.955)}
   <h2>第一次使用：连接你的数据仓库</h2>
   <p>需要一个 GitHub 访问令牌（fine-grained token），授权 <b>image-data</b> 这一个仓库的 Contents 读写。令牌只存在这台设备的浏览器里。</p>
   <p>生成方法：GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token。Repository access 选 <b>Only select repositories → image-data</b>（如果想和碎片收件箱共用一个令牌，就把 fragment-data 和 image-data 都勾上）；Permissions 里 <b>Contents 选 Read and write</b>，其余不动；过期选 1 年。</p>
+  <div id="wechatWarn" class="hidden" style="color:var(--accent);margin:8px 0">你正在微信内置浏览器里打开，连接 GitHub 容易超时或被中断。建议点右上角「···」→「在浏览器打开」，用 Safari / Chrome 连接；也可以先在这里试，失败会自动重试。</div>
   <input type="password" id="tokenInput" placeholder="粘贴令牌（github_pat_ 开头）" autocomplete="off">
   <div class="row"><button class="btn-primary" id="connectBtn">连接</button></div>
   <div id="setupStatus"></div>
@@ -796,14 +797,26 @@ button:active{transform:scale(.955)}
 </script>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.2900";
+const BUILD_VERSION="20261215.3000";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
-  setTimeout(()=>ctl.abort(),limit);
+  const timer=setTimeout(()=>ctl.abort(),limit);
   try{return await fetch(url,{...(opts||{}),signal:ctl.signal});}
-  catch(e){if(e&&e.name==="AbortError")throw new Error("网络超时（"+Math.round(limit/1000)+" 秒没响应）");throw e;}
+  catch(e){
+    // 微信内置浏览器中断请求时错误名不一定是 AbortError，message 可能是 "Fetch is aborted"
+    if(e&&(e.name==="AbortError"||/aborted|abort/i.test(e.message||""))){
+      const err=new Error("网络超时或连接被中断（等了 "+Math.round(limit/1000)+" 秒）。微信内置浏览器容易出现这个问题，请点右上角「···」在 Safari / Chrome 里打开再连接。");
+      err.isTimeout=true;throw err;
+    }
+    if(e&&/failed to fetch|networkerror|load failed/i.test(e.message||"")){
+      const err=new Error("连不上 GitHub（网络错误）。请检查网络；如果是在微信里打开的，请改用 Safari / Chrome 打开。");
+      err.isNetwork=true;throw err;
+    }
+    throw e;
+  }finally{clearTimeout(timer);}
 }
+const IS_WECHAT=/MicroMessenger/i.test(navigator.userAgent||"");
 async function checkForUpdate(){
   if(updateBannerShown)return;
   try{
@@ -891,11 +904,11 @@ function setStatus(msg,err){const el=$("status");el.textContent=msg||"";el.class
 function b64encodeBytes(bytes){let bin="";for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(bin);}
 function b64encode(str){return b64encodeBytes(new TextEncoder().encode(str));}
 function b64decode(b64){const bin=atob(b64.replace(/\n/g,""));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));}
-async function gh(method,path,body){
+async function gh(method,path,body,timeoutMs){
   const url=`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`+(method==="GET"?"?t="+Date.now():"");
   const r=await fetchWithTimeout(url,{method,cache:"no-store",
     headers:{Authorization:`Bearer ${token}`,Accept:"application/vnd.github+json","Content-Type":"application/json"},
-    body:body?JSON.stringify(body):undefined},method==="GET"?10000:60000);
+    body:body?JSON.stringify(body):undefined},timeoutMs||(method==="GET"?10000:60000));
   if(!r.ok){const e=new Error("GitHub 返回 "+r.status+(r.status===401?"（令牌无效或过期）":r.status===404?"（仓库或文件不存在，检查令牌是否授权 image-data）":""));e.status=r.status;throw e;}
   return r.json();
 }
@@ -909,14 +922,14 @@ function sanitizeList(list){
     return f;
   });
 }
-async function fetchFresh(){
-  const d=await gh("GET",PATH);
+async function fetchFresh(timeoutMs){
+  const d=await gh("GET",PATH,null,timeoutMs);
   let list=JSON.parse(b64decode(d.content));
   return{sha:d.sha,list:sanitizeList(list)};
 }
 function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({sha,list:images,at:Date.now()}));}catch(e){}}
 function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");if(c&&Array.isArray(c.list)){c.list=sanitizeList(c.list);return c;}return null;}catch(e){return null;}}
-async function load(){const f=await fetchFresh();sha=f.sha;images=f.list;saveCache();if(typeof scheduleAutoRepair==="function")scheduleAutoRepair();}
+async function load(timeoutMs){const f=await fetchFresh(timeoutMs);sha=f.sha;images=f.list;saveCache();if(typeof scheduleAutoRepair==="function")scheduleAutoRepair();}
 function persist(msg,mutator){
   const run=()=>writeWithRetry(msg,mutator);
   const p=writeQueue.then(run,run);
@@ -2872,12 +2885,34 @@ $("disconnectBtn").onclick=()=>{
   if(!confirm("清除这台设备上保存的令牌？数据还在你的仓库里，不受影响。"))return;
   localStorage.removeItem("img_token");localStorage.removeItem("img_cache_v1");location.reload();
 };
+if(IS_WECHAT)$("wechatWarn").classList.remove("hidden");
+try{const draft=sessionStorage.getItem("img_token_draft");if(draft&&!$("tokenInput").value)$("tokenInput").value=draft;}catch(e){}
+$("tokenInput").addEventListener("input",()=>{try{sessionStorage.setItem("img_token_draft",$("tokenInput").value);}catch(e){}});
 $("connectBtn").onclick=async()=>{
-  token=$("tokenInput").value.trim();
-  if(!token)return;
-  $("setupStatus").textContent="连接中…";
-  try{await load();localStorage.setItem("img_token",token);start();}
-  catch(e){$("setupStatus").textContent=e.message;$("setupStatus").style.color="var(--accent)";}
+  const entered=$("tokenInput").value.trim();
+  if(!entered){$("setupStatus").textContent="先粘贴令牌再点连接。";$("setupStatus").style.color="var(--accent)";return;}
+  token=entered;
+  const btn=$("connectBtn");btn.disabled=true;
+  let lastErr=null;
+  // 连接验证放宽到 30 秒，网络类失败自动重试 2 次（共 3 次）；令牌无效/无权限不重试
+  for(let attempt=1;attempt<=3;attempt++){
+    $("setupStatus").style.color="";
+    $("setupStatus").textContent=attempt===1?"连接中…（最多等 30 秒）":"连接失败，自动重试第 "+(attempt-1)+" 次…";
+    try{
+      await load(30000);
+      try{localStorage.setItem("img_token",token);sessionStorage.removeItem("img_token_draft");}catch(e){}
+      btn.disabled=false;start();return;
+    }catch(e){
+      lastErr=e;
+      if(e.status===401||e.status===404)break;
+      if(attempt<3)await new Promise(r=>setTimeout(r,1500*attempt));
+    }
+  }
+  btn.disabled=false;
+  // 失败不清空输入框，令牌还在，可以直接再点连接
+  if(!$("tokenInput").value)$("tokenInput").value=entered;
+  $("setupStatus").style.color="var(--accent)";
+  $("setupStatus").textContent="连接失败："+(lastErr?lastErr.message:"未知错误")+" 令牌已保留在输入框里，不用重新粘贴。";
 };
 function showBoot(msg,isErr){
   const c=$("bootCard");c.classList.remove("hidden");c.classList.toggle("err",!!isErr);
