@@ -719,7 +719,7 @@ button:active{transform:scale(.955)}
 </script>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.2700";
+const BUILD_VERSION="20261215.2800";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -758,6 +758,35 @@ const esc=s=>(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'
 const TABS=["home","random","gallery","stats"];
 const LEGACY_TABS={upload:"home"};
 let activeTab="home",galleryDirty=true,reviewStarted=false;
+/* 全部状态变量提前声明：启动期 activateTab/render/renderStats 等会先于下方各功能段执行，
+   let/const 若留在原地会被 TDZ 击中（composerCategory 报错即此因），故统一移到这里初始化。 */
+let statusTimer=null;
+const CACHE_KEY="img_cache_v1";
+let writeQueue=Promise.resolve();
+const srcInflight={};       // file -> Promise<url>
+const decodedCache=new Map(); // key(file或remote_url) -> {url,img,file,at}
+const preloadInflight={};   // key -> Promise<{url,img}>
+const DECODED_MAX=18;
+let reviewView=null,immView=null;
+const IMG_EXT=/\.(jpe?g|png|gif|webp|avif|bmp|svg)(\?|#|$)/i;
+let pending=null,parsing=false;
+let pendingFiles=[]; // {file,url(objectURL),name}
+let dragDepth=0;
+let statsRange="30";
+let reviewHistory=[],reviewPos=-1,preparedNextId=null;
+let swipeX=null,swipeY=null;
+let autoPlay=false,autoInterval=10,autoTimer=null;
+let immersiveOpen=false,immIdleTimer=null,immWasFullscreen=false;
+let immSwipeX=null,immSwipeY=null;
+let toastTimer=null;
+const PRESET_CATS=["设计灵感","UI/交互","PPT","数据可视化","穿搭"];
+let composerCategory="";           // 上传时选的分类，""=未分类，每次提交后重置
+let galleryCategory="__all__";     // 画廊筛选
+let randomCategory="__all__";      // 随机抽取范围
+let galleryFilteredIds=[];
+const TRASH_DAYS=7;
+let lightboxId=null;
+let appStarted=false,refreshing=false,bootFromCache=false;
 function normalizeTab(h){return TABS.includes(h)?h:(LEGACY_TABS[h]||null);}
 function tabFromHash(){return normalizeTab((location.hash||"").replace(/^#/,""));}
 function activateTab(name,opts={}){
@@ -779,7 +808,6 @@ function activateTab(name,opts={}){
 document.querySelectorAll(".tab-btn").forEach(b=>b.addEventListener("click",()=>activateTab(b.dataset.tab,{push:true,scroll:true})));
 window.addEventListener("hashchange",()=>{const t=tabFromHash();if(t&&t!==activeTab)activateTab(t,{});});
 activateTab(tabFromHash()||normalizeTab((function(){try{return localStorage.getItem("img_tab");}catch(e){return null;}})())||"home",{replace:true});
-let statusTimer=null;
 function setStatus(msg,err){const el=$("status");el.textContent=msg||"";el.className=err?"err":"";
   clearTimeout(statusTimer);
   if(msg)statusTimer=setTimeout(()=>{if(el.textContent===msg){el.textContent="";el.className="";}},err?7000:9000);}
@@ -809,11 +837,9 @@ async function fetchFresh(){
   let list=JSON.parse(b64decode(d.content));
   return{sha:d.sha,list:sanitizeList(list)};
 }
-const CACHE_KEY="img_cache_v1";
 function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({sha,list:images,at:Date.now()}));}catch(e){}}
 function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");if(c&&Array.isArray(c.list)){c.list=sanitizeList(c.list);return c;}return null;}catch(e){return null;}}
 async function load(){const f=await fetchFresh();sha=f.sha;images=f.list;saveCache();if(typeof scheduleAutoRepair==="function")scheduleAutoRepair();}
-let writeQueue=Promise.resolve();
 function persist(msg,mutator){
   const run=()=>writeWithRetry(msg,mutator);
   const p=writeQueue.then(run,run);
@@ -839,10 +865,6 @@ function fmtDate(iso){const d=new Date(iso);return d.getFullYear()+"-"+String(d.
 /* 取图显示：私有仓库的图片要带令牌拉取，转成本地 blob 地址。
    同一张图并发请求合并；解码后的图片进 LRU 缓存，随机切换先预加载下一张/上一张，
    等新图完全加载+解码才交叉淡入，旧图一直保持可见，永不闪空白/破图。 */
-const srcInflight={};       // file -> Promise<url>
-const decodedCache=new Map(); // key(file或remote_url) -> {url,img,file,at}
-const preloadInflight={};   // key -> Promise<{url,img}>
-const DECODED_MAX=18;
 function cacheKey(item){return item.file||item.remote_url||item.id;}
 async function imageSrc(item){
   if(!item.file)return item.remote_url||"";
@@ -929,7 +951,6 @@ async function hydrateImg(el,item){
 function makeSwitcher(frontId,backId,loadingId){
   return{front:$(frontId),back:$(backId),loading:$(loadingId),token:0,currentId:null};
 }
-let reviewView=null,immView=null;
 function switchers(){
   if(!reviewView){reviewView=makeSwitcher("reviewImg","reviewImg2","reviewLoading");
     reviewView.front.onclick=reviewView.back.onclick=()=>openImmersive();
@@ -1019,7 +1040,6 @@ function closeCaptionSheet(){
 $("captionSheetClose").onclick=closeCaptionSheet;
 $("captionSheet").addEventListener("click",e=>{if(e.target.id==="captionSheet")closeCaptionSheet();});
 /* ---------- 链接解析 ---------- */
-const IMG_EXT=/\.(jpe?g|png|gif|webp|avif|bmp|svg)(\?|#|$)/i;
 function cleanPostText(t){
   // 去掉推文末尾附带媒体的 t.co 短链，保留正文
   return (t||"").replace(/(?:\s*https:\/\/t\.co\/\w+)+\s*$/,"").trim();
@@ -1200,7 +1220,6 @@ async function parseLink(url){
   }
   return{imageUrl:"",imageUrls:[],source:"",url,text:""};
 }
-let pending=null,parsing=false;
 $("urlInput").addEventListener("input",async()=>{
   if(pendingFiles.length)clearPendingFiles();
   const v=$("urlInput").value.trim();
@@ -1251,7 +1270,6 @@ function updatePreviewCount(){
 $("pvAll").onclick=()=>{document.querySelectorAll("#previewGrid input").forEach(c=>{c.checked=true;c.closest(".pv-item").classList.remove("off");});updatePreviewCount();};
 $("pvNone").onclick=()=>{document.querySelectorAll("#previewGrid input").forEach(c=>{c.checked=false;c.closest(".pv-item").classList.add("off");});updatePreviewCount();};
 /* ---------- 本地上传：拖拽 / 粘贴 / 文件选择 ---------- */
-let pendingFiles=[]; // {file,url(objectURL),name}
 function clearPendingFiles(){
   for(const f of pendingFiles)URL.revokeObjectURL(f.url);
   pendingFiles=[];
@@ -1287,7 +1305,6 @@ function selectedFiles(){
 }
 $("uploadBtn").onclick=()=>$("fileInput").click();
 $("fileInput").addEventListener("change",e=>{addFiles(e.target.files);e.target.value="";});
-let dragDepth=0;
 window.addEventListener("dragenter",e=>{
   if(![...(e.dataTransfer?.types||[])].includes("Files"))return;
   e.preventDefault();dragDepth++;$("dropOverlay").classList.add("open");
@@ -1587,8 +1604,8 @@ $("saveBtn").onclick=()=>{
   const note=$("noteInput").value.trim(),source=$("sourceInput").value.trim();
   if(parsing||!pending){
     // 还没解析完也直接入队，解析在后台任务里做，不阻塞下一批
-    resetComposer();
-    enqueueJob({kind:"link",rawUrl,pageUrl:"",urls:null,note,source,caption:null,parsedSource:"",category:composerCategory});
+    const cat=composerCategory;resetComposer();
+    enqueueJob({kind:"link",rawUrl,pageUrl:"",urls:null,note,source,caption:null,parsedSource:"",category:cat});
     return;
   }
   const p=pending;
@@ -1597,8 +1614,8 @@ $("saveBtn").onclick=()=>{
   let urls=allUrls.length?(document.querySelectorAll("#previewGrid input").length?selectedUrls():allUrls):[];
   if(allUrls.length&&!urls.length){setStatus("至少勾选一张图片。",true);return;}
   if(!allUrls.length)urls=[""]; // 没找到图：只存链接本身
-  resetComposer();
-  enqueueJob({kind:"link",rawUrl,pageUrl:p.url||rawUrl,urls,note,source,caption,parsedSource:p.source||"",category:composerCategory});
+  const cat=composerCategory;resetComposer();
+  enqueueJob({kind:"link",rawUrl,pageUrl:p.url||rawUrl,urls,note,source,caption,parsedSource:p.source||"",category:cat});
 };
 async function runLinkJob(job){
   const{note,source}=job.payload;
@@ -1915,7 +1932,6 @@ function renderRepairBar(){
 }
 
 /* ---------- 统计（只读派生自已有数据，不写数据、不阻塞保存） ---------- */
-let statsRange="30";
 document.querySelectorAll("[data-stats-range]").forEach(btn=>{
   btn.onclick=()=>{
     statsRange=btn.dataset.statsRange;
@@ -2076,7 +2092,6 @@ function renderStats(){
 }
 
 /* ---------- 随机一张 ---------- */
-let reviewHistory=[],reviewPos=-1,preparedNextId=null;
 function syncReviewArrows(){
   $("reviewPrevBtn").disabled=reviewPos<=0;
   $("reviewNextBtn").disabled=!activeImages().length;
@@ -2178,7 +2193,6 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft"){e.preventDefault();reviewStep(-1);}
   else if(e.key==="ArrowRight"){e.preventDefault();reviewStep(1);}
 });
-let swipeX=null,swipeY=null;
 $("reviewStage").addEventListener("touchstart",e=>{
   const t=e.changedTouches[0];swipeX=t.clientX;swipeY=t.clientY;
 },{passive:true});
@@ -2189,7 +2203,6 @@ $("reviewStage").addEventListener("touchend",e=>{
   if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.4)reviewStep(dx<0?1:-1);
 },{passive:true});
 /* ---------- 自动翻页（默认关，沉浸与随机页共用） ---------- */
-let autoPlay=false,autoInterval=10,autoTimer=null;
 try{autoPlay=localStorage.getItem("img_autoplay")==="1";const iv=parseInt(localStorage.getItem("img_autoplay_interval")||"10",10);if([5,10,30].includes(iv))autoInterval=iv;}catch(e){}
 function autoPlayBlocked(){
   if(document.hidden)return true;
@@ -2231,7 +2244,6 @@ function cycleAutoInterval(){
 }
 document.addEventListener("visibilitychange",()=>scheduleAutoPlay());
 /* ---------- 沉浸浏览 ---------- */
-let immersiveOpen=false,immIdleTimer=null,immWasFullscreen=false;
 async function renderImmersive(f,dir){
   const{immView}=switchers();
   const res=await switchImage(immView,f,dir);
@@ -2334,7 +2346,6 @@ $("immersive").addEventListener("click",e=>{
   if(el.classList.contains("idle"))immPoke();
   else{clearTimeout(immIdleTimer);el.classList.add("idle");}
 });
-let immSwipeX=null,immSwipeY=null;
 $("immersive").addEventListener("touchstart",e=>{
   if(e.target.closest(".caption-wrap")){immSwipeX=immSwipeY=null;immPoke();return;}
   const t=e.changedTouches[0];immSwipeX=t.clientX;immSwipeY=t.clientY;immPoke();
@@ -2394,17 +2405,12 @@ function render(){
   }
 }
 /* 删除：先从界面移除并给 6 秒撤销，超时后才真正删仓库记录和图片文件（写入串行） */
-let toastTimer=null;
 function showToast(html){
   const t=$("toast");t.innerHTML=html;t.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>t.classList.remove("show"),6500);
 }
 /* ---------- 分类（可选，默认未分类；旧数据无 category 视为未分类） ---------- */
-const PRESET_CATS=["设计灵感","UI/交互","PPT","数据可视化","穿搭"];
-let composerCategory="";           // 上传时选的分类，""=未分类，每次提交后重置
-let galleryCategory="__all__";     // 画廊筛选
-let randomCategory="__all__";      // 随机抽取范围
 function categoryOf(f){return (f.category||"").trim();}
 function allCategories(){
   const set=new Set(PRESET_CATS);
@@ -2513,7 +2519,6 @@ async function setCategory(ids,cat){
   }catch(e){showToast("分类保存失败："+esc(e.message));}
   refreshCatViews();
 }
-let galleryFilteredIds=[];
 function renderGalleryBatch(){
   const el=$("galleryBatch");if(!el)return;
   const n=galleryFilteredIds.length;
@@ -2533,7 +2538,6 @@ function renderGalleryBatch(){
   };
 }
 /* ---------- 回收站：软删除保留 7 天 ---------- */
-const TRASH_DAYS=7;
 function activeImages(){return images.filter(f=>!f.deletedAt);}
 function trashedImages(){return images.filter(f=>f.deletedAt);}
 function trashExpired(f){const t=Date.parse(f.deletedAt);return !isNaN(t)&&(Date.now()-t>=TRASH_DAYS*864e5);}
@@ -2760,7 +2764,6 @@ function renderAnnotInto(el,f){
   });
 }
 /* ---------- 灯箱 ---------- */
-let lightboxId=null;
 async function openLightbox(f){
   lightboxId=f.id;
   const lb=$("lightbox");lb.classList.add("open");
@@ -2797,7 +2800,6 @@ $("connectBtn").onclick=async()=>{
   try{await load();localStorage.setItem("img_token",token);start();}
   catch(e){$("setupStatus").textContent=e.message;$("setupStatus").style.color="var(--accent)";}
 };
-let appStarted=false,refreshing=false,bootFromCache=false;
 function showBoot(msg,isErr){
   const c=$("bootCard");c.classList.remove("hidden");c.classList.toggle("err",!!isErr);
   $("bootMsg").textContent=msg;
