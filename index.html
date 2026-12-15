@@ -585,7 +585,9 @@ button:active{transform:scale(.955)}
 /* 解析预览限高内滚，永不把存下按钮挤出视口 */
 #preview{max-height:min(52dvh,540px);overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 2px 2px;scrollbar-width:thin}
 #preview .pv-caption textarea{max-height:118px}
-/* 次要项折叠：分类 / 为什么好看 / 出处 */
+/* 分类常驻可见；次要项折叠：为什么好看 / 出处 */
+.composer-cat{margin-top:16px}
+.composer-cat .cat-label{margin-top:0}
 .composer-more{margin-top:14px;border:1px solid var(--line2);border-radius:16px;padding:0 16px;background:color-mix(in srgb,var(--paper) 45%,transparent)}
 .composer-more summary{
   cursor:pointer;list-style:none;padding:13px 2px;font-size:13.5px;font-weight:600;color:var(--ink2);letter-spacing:.06em;
@@ -594,7 +596,7 @@ button:active{transform:scale(.955)}
 .composer-more summary::-webkit-details-marker{display:none}
 .composer-more summary::before{content:"▸";color:var(--accent);font-size:12px;transition:transform .2s}
 .composer-more[open] summary::before{transform:rotate(90deg)}
-.composer-more .cat-label{margin-top:2px}
+.composer-more .row:first-of-type{margin-top:2px}
 .composer-more .row:last-child{margin-bottom:16px}
 /* 存下栏：sticky 常驻卡片底部，解析/滚动时始终可见可点 */
 .save-bar{
@@ -665,10 +667,12 @@ button:active{transform:scale(.955)}
     <div class="or-divider">或粘贴链接</div>
     <input type="url" id="urlInput" placeholder="图片 / 推文 / 网页 / Pinterest / Instagram 链接…">
     <div id="preview"><div class="pv-grid" id="previewGrid"></div><div class="pv-tools hidden" id="previewTools"><span id="previewCount"></span><button class="btn-plain" id="pvAll" type="button">全选</button><button class="btn-plain" id="pvNone" type="button">全不选</button></div><div class="pv-caption"><label for="captionInput">原文文字（自动抓取，可删改；没有也可以自己写）</label><textarea id="captionInput" rows="3" placeholder="推文 / 网页的文字会一起存下来…"></textarea></div><div class="pv-meta" id="previewMeta"></div></div>
-    <details class="composer-more" id="composerMore">
-      <summary><span id="composerMoreSummary">分类 · 为什么好看 · 出处（可选）</span></summary>
+    <div class="composer-cat">
       <div class="cat-label">分类（可选，默认未分类）</div>
       <div class="cat-chips" id="composerCatChips"></div>
+    </div>
+    <details class="composer-more" id="composerMore">
+      <summary><span id="composerMoreSummary">为什么好看 · 出处（可选）</span></summary>
       <div class="row">
         <input type="text" id="noteInput" placeholder="为什么好看（可选）">
       </div>
@@ -797,7 +801,7 @@ button:active{transform:scale(.955)}
 </script>
 <script>
 // 每次部署新版时，必须同时更新这里的 BUILD_VERSION 和仓库根目录的 version.json（两者保持一致）。
-const BUILD_VERSION="20261215.3000";
+const BUILD_VERSION="20261215.3100";
 let updateBannerShown=false;
 async function fetchWithTimeout(url,opts,ms){
   const ctl=new AbortController();const limit=ms||10000;
@@ -2525,7 +2529,7 @@ function chipsHTML(current,opts){
 }
 function renderCatUI(){
   const cms=$("composerMoreSummary");
-  if(cms)cms.textContent=(composerCategory?`分类：${composerCategory}`:"分类")+" · 为什么好看 · 出处（可选）";
+  if(cms)cms.textContent="为什么好看 · 出处（可选）";
   const cc=$("composerCatChips");
   if(cc){cc.innerHTML=chipsHTML(composerCategory,{counts:false,custom:true});
     cc.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{
